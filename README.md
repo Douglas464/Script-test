@@ -1,523 +1,416 @@
+--!strict
 
 local Players = game:GetService("Players")
 local RunService = game:GetService("RunService")
-local UIS = game:GetService("UserInputService")
-local CoreGui = game:GetService("CoreGui")
+local UserInputService = game:GetService("UserInputService")
+local TweenService = game:GetService("TweenService")
 
-local Player = Players.LocalPlayer
+local LocalPlayer = Players.LocalPlayer
 local Camera = workspace.CurrentCamera
 
-local old = CoreGui:FindFirstChild("MovementHub")
-if old then old:Destroy() end
+local Config = {
+    FOVRadius = 120,
+    Smoothness = 0.15,
+    MinFOV = 40,
+    MaxFOV = 400,
+    MinSmooth = 0.02,
+    MaxSmooth = 1.0,
+}
 
-local GUI = Instance.new("ScreenGui")
-GUI.Name = "MovementHub"
-GUI.ResetOnSpawn = false
-GUI.IgnoreGuiInset = true
-GUI.DisplayOrder = 999
-GUI.Parent = CoreGui
+local State = {
+    MenuVisible = true,
+    Minimized = false,
+    FOVEnabled = false,
+    CameraActive = false,
+}
 
-local Fly = false
-local ESP = false
-local Invisible = false
+local screenGui = Instance.new("ScreenGui")
+screenGui.Name = "PremiumControlPanel"
+screenGui.ResetOnSpawn = false
+screenGui.IgnoreGuiInset = true
+screenGui.DisplayOrder = 10
+screenGui.Parent = LocalPlayer:WaitForChild("PlayerGui")
 
-local WalkSpeed = 16
-local JumpPower = 50
-local FlySpeed = 50
+local fovFrame = Instance.new("Frame")
+fovFrame.Name = "FOVCircle"
+fovFrame.AnchorPoint = Vector2.new(0.5, 0.5)
+fovFrame.Position = UDim2.fromScale(0.5, 0.5)
+fovFrame.Size = UDim2.fromOffset(Config.FOVRadius * 2, Config.FOVRadius * 2)
+fovFrame.BackgroundTransparency = 1
+fovFrame.BorderSizePixel = 0
+fovFrame.Visible = false
+fovFrame.Parent = screenGui
 
-local FlyConnection
-local BodyVelocity
-local BodyGyro
+local fovCorner = Instance.new("UICorner")
+fovCorner.CornerRadius = UDim.new(1, 0)
+fovCorner.Parent = fovFrame
 
-local ESPObjects = {}
-local OriginalTransparency = {}
+local fovStroke = Instance.new("UIStroke")
+fovStroke.Color = Color3.fromRGB(120, 200, 255)
+fovStroke.Thickness = 2
+fovStroke.Transparency = 0.35
+fovStroke.Parent = fovFrame
 
-local function Create(class, properties, parent)
-    local object = Instance.new(class)
-    for key, value in pairs(properties) do
-        object[key] = value
-    end
-    object.Parent = parent
-    return object
+local crossH = Instance.new("Frame")
+crossH.Name = "CrossH"
+crossH.AnchorPoint = Vector2.new(0.5, 0.5)
+crossH.Position = UDim2.fromScale(0.5, 0.5)
+crossH.Size = UDim2.fromOffset(14, 1)
+crossH.BackgroundColor3 = Color3.fromRGB(120, 200, 255)
+crossH.BackgroundTransparency = 0.5
+crossH.BorderSizePixel = 0
+crossH.Visible = false
+crossH.Parent = screenGui
+
+local crossV = crossH:Clone()
+crossV.Size = UDim2.fromOffset(1, 14)
+crossV.Parent = screenGui
+
+local mainFrame = Instance.new("Frame")
+mainFrame.Name = "MainPanel"
+mainFrame.AnchorPoint = Vector2.new(0, 0)
+mainFrame.Position = UDim2.fromOffset(24, 80)
+mainFrame.Size = UDim2.fromOffset(340, 460)
+mainFrame.BackgroundColor3 = Color3.fromRGB(22, 24, 32)
+mainFrame.BackgroundTransparency = 0.04
+mainFrame.BorderSizePixel = 0
+mainFrame.ClipsDescendants = true
+mainFrame.Parent = screenGui
+
+local mainCorner = Instance.new("UICorner")
+mainCorner.CornerRadius = UDim.new(0, 12)
+mainCorner.Parent = mainFrame
+
+local mainStroke = Instance.new("UIStroke")
+mainStroke.Color = Color3.fromRGB(55, 60, 80)
+mainStroke.Thickness = 1
+mainStroke.Transparency = 0.5
+mainStroke.Parent = mainFrame
+
+local titleBar = Instance.new("Frame")
+titleBar.Name = "TitleBar"
+titleBar.Size = UDim2.new(1, 0, 0, 44)
+titleBar.BackgroundColor3 = Color3.fromRGB(28, 31, 42)
+titleBar.BorderSizePixel = 0
+titleBar.Parent = mainFrame
+
+local titleCorner = Instance.new("UICorner")
+titleCorner.CornerRadius = UDim.new(0, 12)
+titleCorner.Parent = titleBar
+
+local titleLabel = Instance.new("TextLabel")
+titleLabel.Size = UDim2.new(1, -100, 1, 0)
+titleLabel.Position = UDim2.fromOffset(16, 0)
+titleLabel.BackgroundTransparency = 1
+titleLabel.Text = "Control Panel"
+titleLabel.TextColor3 = Color3.fromRGB(230, 235, 250)
+titleLabel.TextSize = 16
+titleLabel.Font = Enum.Font.GothamBold
+titleLabel.TextXAlignment = Enum.TextXAlignment.Left
+titleLabel.Parent = titleBar
+
+local minimizeBtn = Instance.new("TextButton")
+minimizeBtn.Name = "MinimizeBtn"
+minimizeBtn.Size = UDim2.fromOffset(32, 32)
+minimizeBtn.Position = UDim2.new(1, -76, 0, 6)
+minimizeBtn.BackgroundColor3 = Color3.fromRGB(45, 50, 68)
+minimizeBtn.Text = "—"
+minimizeBtn.TextColor3 = Color3.fromRGB(200, 210, 230)
+minimizeBtn.TextSize = 16
+minimizeBtn.Font = Enum.Font.GothamBold
+minimizeBtn.AutoButtonColor = false
+minimizeBtn.Parent = titleBar
+
+local minCorner = Instance.new("UICorner")
+minCorner.CornerRadius = UDim.new(0, 6)
+minCorner.Parent = minimizeBtn
+
+local closeBtn = Instance.new("TextButton")
+closeBtn.Name = "CloseBtn"
+closeBtn.Size = UDim2.fromOffset(32, 32)
+closeBtn.Position = UDim2.new(1, -40, 0, 6)
+closeBtn.BackgroundColor3 = Color3.fromRGB(180, 55, 55)
+closeBtn.Text = "×"
+closeBtn.TextColor3 = Color3.fromRGB(255, 255, 255)
+closeBtn.TextSize = 20
+closeBtn.Font = Enum.Font.GothamBold
+closeBtn.AutoButtonColor = false
+closeBtn.Parent = titleBar
+
+local closeCorner = Instance.new("UICorner")
+closeCorner.CornerRadius = UDim.new(0, 6)
+closeCorner.Parent = closeBtn
+
+local scrollFrame = Instance.new("ScrollingFrame")
+scrollFrame.Name = "Content"
+scrollFrame.Position = UDim2.fromOffset(0, 44)
+scrollFrame.Size = UDim2.new(1, 0, 1, -44)
+scrollFrame.BackgroundTransparency = 1
+scrollFrame.BorderSizePixel = 0
+scrollFrame.ScrollBarThickness = 4
+scrollFrame.ScrollBarImageColor3 = Color3.fromRGB(80, 90, 120)
+scrollFrame.CanvasSize = UDim2.new(0, 0, 0, 0)
+scrollFrame.AutomaticCanvasSize = Enum.AutomaticSize.Y
+scrollFrame.Parent = mainFrame
+
+local contentLayout = Instance.new("UIListLayout")
+contentLayout.Padding = UDim.new(0, 12)
+contentLayout.SortOrder = Enum.SortOrder.LayoutOrder
+contentLayout.Parent = scrollFrame
+
+local contentPadding = Instance.new("UIPadding")
+contentPadding.PaddingLeft = UDim.new(0, 16)
+contentPadding.PaddingRight = UDim.new(0, 16)
+contentPadding.PaddingTop = UDim.new(0, 12)
+contentPadding.PaddingBottom = UDim.new(0, 16)
+contentPadding.Parent = scrollFrame
+
+local function createSection(title: string)
+    local section = Instance.new("Frame")
+    section.Name = "Section_" .. title
+    section.Size = UDim2.new(1, 0, 0, 0)
+    section.AutomaticSize = Enum.AutomaticSize.Y
+    section.BackgroundTransparency = 1
+    section.Parent = scrollFrame
+
+    local sectionLayout = Instance.new("UIListLayout")
+    sectionLayout.Padding = UDim.new(0, 8)
+    sectionLayout.SortOrder = Enum.SortOrder.LayoutOrder
+    sectionLayout.Parent = section
+
+    local header = Instance.new("TextLabel")
+    header.Size = UDim2.new(1, 0, 0, 22)
+    header.BackgroundTransparency = 1
+    header.Text = title
+    header.TextColor3 = Color3.fromRGB(120, 160, 220)
+    header.TextSize = 12
+    header.Font = Enum.Font.GothamBold
+    header.TextXAlignment = Enum.TextXAlignment.Left
+    header.LayoutOrder = 1
+    header.Parent = section
+
+    return section
 end
 
-local Main = Create("Frame", {
-    Size = UDim2.fromOffset(290, 420),
-    Position = UDim2.new(0.5, -145, 0.5, -210),
-    BackgroundColor3 = Color3.fromRGB(22, 24, 34),
-    BorderSizePixel = 0
-}, GUI)
+local function createToggleButton(parent: Instance, text: string, layoutOrder: number)
+    local btn = Instance.new("TextButton")
+    btn.Name = text
+    btn.Size = UDim2.new(1, 0, 0, 38)
+    btn.BackgroundColor3 = Color3.fromRGB(40, 44, 58)
+    btn.Text = text
+    btn.TextColor3 = Color3.fromRGB(200, 210, 230)
+    btn.TextSize = 14
+    btn.Font = Enum.Font.GothamMedium
+    btn.AutoButtonColor = false
+    btn.LayoutOrder = layoutOrder
+    btn.Parent = parent
 
-Create("UICorner", {
-    CornerRadius = UDim.new(0, 12)
-}, Main)
+    local corner = Instance.new("UICorner")
+    corner.CornerRadius = UDim.new(0, 8)
+    corner.Parent = btn
 
-Create("UIStroke", {
-    Color = Color3.fromRGB(55, 120, 210),
-    Thickness = 1.5
-}, Main)
+    local stroke = Instance.new("UIStroke")
+    stroke.Color = Color3.fromRGB(60, 68, 90)
+    stroke.Thickness = 1
+    stroke.Transparency = 0.4
+    stroke.Parent = btn
 
-local Header = Create("Frame", {
-    Size = UDim2.new(1, 0, 0, 45),
-    BackgroundColor3 = Color3.fromRGB(35, 42, 60),
-    BorderSizePixel = 0
-}, Main)
-
-Create("UICorner", {
-    CornerRadius = UDim.new(0, 12)
-}, Header)
-
-Create("TextLabel", {
-    Size = UDim2.new(1, -60, 1, 0),
-    Position = UDim2.fromOffset(12, 0),
-    BackgroundTransparency = 1,
-    Text = "MOVEMENT HUB",
-    TextColor3 = Color3.new(1, 1, 1),
-    Font = Enum.Font.GothamBold,
-    TextSize = 17,
-    TextXAlignment = Enum.TextXAlignment.Left
-}, Header)
-
-local Minimize = Create("TextButton", {
-    Size = UDim2.fromOffset(35, 30),
-    Position = UDim2.new(1, -42, 0, 7),
-    BackgroundColor3 = Color3.fromRGB(65, 75, 95),
-    Text = "-",
-    TextColor3 = Color3.new(1, 1, 1),
-    TextSize = 22
-}, Header)
-
-Create("UICorner", {
-    CornerRadius = UDim.new(0, 7)
-}, Minimize)
-
-local Content = Create("ScrollingFrame", {
-    Size = UDim2.new(1, 0, 1, -50),
-    Position = UDim2.fromOffset(0, 48),
-    BackgroundTransparency = 1,
-    BorderSizePixel = 0,
-    ScrollBarThickness = 3,
-    CanvasSize = UDim2.new(0, 0, 0, 480)
-}, Main)
-
-local Layout = Create("UIListLayout", {
-    Padding = UDim.new(0, 8),
-    HorizontalAlignment = Enum.HorizontalAlignment.Center,
-    SortOrder = Enum.SortOrder.LayoutOrder
-}, Content)
-
-Create("UIPadding", {
-    PaddingTop = UDim.new(0, 8),
-    PaddingBottom = UDim.new(0, 10)
-}, Content)
-
-local function Label(text)
-    return Create("TextLabel", {
-        Size = UDim2.new(1, -20, 0, 24),
-        BackgroundTransparency = 1,
-        Text = text,
-        TextColor3 = Color3.fromRGB(120, 185, 255),
-        Font = Enum.Font.GothamBold,
-        TextSize = 13,
-        TextXAlignment = Enum.TextXAlignment.Left
-    }, Content)
+    return btn
 end
 
-local function Button(text, color)
-    local button = Create("TextButton", {
-        Size = UDim2.new(1, -20, 0, 38),
-        BackgroundColor3 = color or Color3.fromRGB(43, 53, 75),
-        Text = text,
-        TextColor3 = Color3.new(1, 1, 1),
-        Font = Enum.Font.GothamBold,
-        TextSize = 14,
-        AutoButtonColor = true
-    }, Content)
+local function createInputRow(parent: Instance, label: string, defaultText: string, layoutOrder: number)
+    local row = Instance.new("Frame")
+    row.Size = UDim2.new(1, 0, 0, 36)
+    row.BackgroundTransparency = 1
+    row.LayoutOrder = layoutOrder
+    row.Parent = parent
 
-    Create("UICorner", {
-        CornerRadius = UDim.new(0, 7)
-    }, button)
+    local labelEl = Instance.new("TextLabel")
+    labelEl.Size = UDim2.new(0.55, 0, 1, 0)
+    labelEl.BackgroundTransparency = 1
+    labelEl.Text = label
+    labelEl.TextColor3 = Color3.fromRGB(180, 190, 210)
+    labelEl.TextSize = 13
+    labelEl.Font = Enum.Font.Gotham
+    labelEl.TextXAlignment = Enum.TextXAlignment.Left
+    labelEl.Parent = row
 
-    return button
-end
+    local box = Instance.new("TextBox")
+    box.Size = UDim2.new(0.4, 0, 0, 28)
+    box.Position = UDim2.new(0.6, 0, 0.5, 0)
+    box.AnchorPoint = Vector2.new(0, 0.5)
+    box.BackgroundColor3 = Color3.fromRGB(32, 36, 48)
+    box.Text = defaultText
+    box.TextColor3 = Color3.fromRGB(220, 230, 245)
+    box.TextSize = 13
+    box.Font = Enum.Font.GothamMedium
+    box.ClearTextOnFocus = false
+    box.Parent = row
 
-local function Input(default)
-    local box = Create("TextBox", {
-        Size = UDim2.new(1, -20, 0, 35),
-        BackgroundColor3 = Color3.fromRGB(40, 45, 60),
-        Text = tostring(default),
-        TextColor3 = Color3.new(1, 1, 1),
-        PlaceholderText = "Digite um valor",
-        Font = Enum.Font.Gotham,
-        TextSize = 14,
-        ClearTextOnFocus = false
-    }, Content)
+    local boxCorner = Instance.new("UICorner")
+    boxCorner.CornerRadius = UDim.new(0, 6)
+    boxCorner.Parent = box
 
-    Create("UICorner", {
-        CornerRadius = UDim.new(0, 7)
-    }, box)
+    local boxStroke = Instance.new("UIStroke")
+    boxStroke.Color = Color3.fromRGB(60, 68, 90)
+    boxStroke.Thickness = 1
+    boxStroke.Transparency = 0.5
+    boxStroke.Parent = box
 
     return box
 end
 
-Label("MOVIMENTAÇÃO")
+local aimSection = createSection("AIMBOT / CAMERA")
 
-local WalkInput = Input(16)
-local JumpInput = Input(50)
+local fovToggle = createToggleButton(aimSection, "FOV Circle: OFF", 1)
+local cameraToggle = createToggleButton(aimSection, "Camera Assist: OFF", 2)
 
-local ApplyButton = Button("APLICAR VELOCIDADE E PULO")
-local FlyButton = Button("FLY: OFF", Color3.fromRGB(35, 115, 75))
+local fovSizeBox = createInputRow(aimSection, "FOV Radius (px)", tostring(Config.FOVRadius), 3)
+local smoothBox = createInputRow(aimSection, "Smoothness (0.02-1)", tostring(Config.Smoothness), 4)
 
-Label("JOGADORES")
-
-local ESPButton = Button("ESP: OFF")
-local DistanceButton = Button("DISTÂNCIA: ON")
-
-Label("APARÊNCIA")
-
-local InvisibleButton = Button("INVISIBILIDADE LOCAL: OFF")
-
-local function UpdateCharacter()
-    local character = Player.Character
-    if not character then return end
-
-    local humanoid = character:FindFirstChildOfClass("Humanoid")
-
-    if humanoid then
-        humanoid.WalkSpeed = WalkSpeed
-        humanoid.UseJumpPower = true
-        humanoid.JumpPower = JumpPower
-    end
+local function updateFOVVisual()
+    fovFrame.Visible = State.FOVEnabled
+    crossH.Visible = State.FOVEnabled
+    crossV.Visible = State.FOVEnabled
+    fovFrame.Size = UDim2.fromOffset(Config.FOVRadius * 2, Config.FOVRadius * 2)
 end
 
-ApplyButton.MouseButton1Click:Connect(function()
-    local w = tonumber(WalkInput.Text)
-    local j = tonumber(JumpInput.Text)
+local function setFOVEnabled(enabled: boolean)
+    State.FOVEnabled = enabled
+    fovToggle.Text = "FOV Circle: " .. (enabled and "ON" or "OFF")
+    fovToggle.BackgroundColor3 = enabled and Color3.fromRGB(50, 110, 170) or Color3.fromRGB(40, 44, 58)
+    updateFOVVisual()
+end
 
-    if w and w >= 0 and w <= 500 then
-        WalkSpeed = w
-    end
+local function setCameraActive(active: boolean)
+    State.CameraActive = active
+    cameraToggle.Text = "Camera Assist: " .. (active and "ON" or "OFF")
+    cameraToggle.BackgroundColor3 = active and Color3.fromRGB(50, 110, 170) or Color3.fromRGB(40, 44, 58)
+end
 
-    if j and j >= 0 and j <= 500 then
-        JumpPower = j
-    end
-
-    UpdateCharacter()
+fovToggle.MouseButton1Click:Connect(function()
+    setFOVEnabled(not State.FOVEnabled)
 end)
 
-local function StopFly()
-    Fly = false
-    FlyButton.Text = "FLY: OFF"
-    FlyButton.BackgroundColor3 = Color3.fromRGB(35, 115, 75)
+cameraToggle.MouseButton1Click:Connect(function()
+    setCameraActive(not State.CameraActive)
+end)
 
-    if FlyConnection then
-        FlyConnection:Disconnect()
-        FlyConnection = nil
-    end
-
-    if BodyVelocity then
-        BodyVelocity:Destroy()
-        BodyVelocity = nil
-    end
-
-    if BodyGyro then
-        BodyGyro:Destroy()
-        BodyGyro = nil
-    end
-
-    local character = Player.Character
-    local humanoid = character and character:FindFirstChildOfClass("Humanoid")
-
-    if humanoid then
-        humanoid.PlatformStand = false
-        humanoid:ChangeState(Enum.HumanoidStateType.GettingUp)
-    end
-end
-
-local function StartFly()
-    local character = Player.Character
-    if not character then return end
-
-    local humanoid = character:FindFirstChildOfClass("Humanoid")
-    local root = character:FindFirstChild("HumanoidRootPart")
-
-    if not humanoid or not root then return end
-
-    Fly = true
-    FlyButton.Text = "FLY: ON"
-    FlyButton.BackgroundColor3 = Color3.fromRGB(180, 65, 55)
-
-    humanoid.PlatformStand = true
-
-    BodyVelocity = Instance.new("BodyVelocity")
-    BodyVelocity.MaxForce = Vector3.new(100000, 100000, 100000)
-    BodyVelocity.Velocity = Vector3.zero
-    BodyVelocity.Parent = root
-
-    BodyGyro = Instance.new("BodyGyro")
-    BodyGyro.MaxTorque = Vector3.new(100000, 100000, 100000)
-    BodyGyro.P = 10000
-    BodyGyro.CFrame = root.CFrame
-    BodyGyro.Parent = root
-
-    FlyConnection = RunService.RenderStepped:Connect(function()
-        if not Fly or not root.Parent then
-            StopFly()
-            return
-        end
-
-        local vertical = 0
-
-        if UIS:IsKeyDown(Enum.KeyCode.Space) then
-            vertical = 1
-        elseif UIS:IsKeyDown(Enum.KeyCode.LeftControl) then
-            vertical = -1
-        end
-
-        BodyVelocity.Velocity =
-            humanoid.MoveDirection * FlySpeed +
-            Vector3.new(0, vertical * FlySpeed, 0)
-
-        BodyGyro.CFrame = Camera.CFrame
-    end)
-end
-
-FlyButton.MouseButton1Click:Connect(function()
-    if Fly then
-        StopFly()
+fovSizeBox.FocusLost:Connect(function(enterPressed: boolean)
+    local num = tonumber(fovSizeBox.Text)
+    if num then
+        Config.FOVRadius = math.clamp(num, Config.MinFOV, Config.MaxFOV)
+        fovSizeBox.Text = tostring(Config.FOVRadius)
+        updateFOVVisual()
     else
-        StartFly()
+        fovSizeBox.Text = tostring(Config.FOVRadius)
     end
 end)
 
-local function ClearESP()
-    for player, objects in pairs(ESPObjects) do
-        for _, object in pairs(objects) do
-            object:Destroy()
-        end
-    end
-
-    ESPObjects = {}
-end
-
-local ShowDistance = true
-
-local function CreateESP(target)
-    if target == Player or ESPObjects[target] then return end
-
-    local character = target.Character
-    if not character then return end
-
-    local highlight = Instance.new("Highlight")
-    highlight.FillColor = Color3.fromRGB(50, 150, 255)
-    highlight.OutlineColor = Color3.fromRGB(255, 255, 255)
-    highlight.FillTransparency = 0.75
-    highlight.Adornee = character
-    highlight.Parent = GUI
-
-    local billboard = Instance.new("BillboardGui")
-    billboard.Size = UDim2.fromOffset(150, 30)
-    billboard.StudsOffset = Vector3.new(0, 3.5, 0)
-    billboard.AlwaysOnTop = true
-    billboard.Adornee = character:FindFirstChild("Head")
-    billboard.Parent = GUI
-
-    local text = Instance.new("TextLabel")
-    text.Size = UDim2.fromScale(1, 1)
-    text.BackgroundTransparency = 1
-    text.TextColor3 = Color3.new(1, 1, 1)
-    text.TextStrokeTransparency = 0
-    text.TextSize = 14
-    text.Font = Enum.Font.GothamBold
-    text.Parent = billboard
-
-    ESPObjects[target] = {
-        highlight,
-        billboard,
-        text
-    }
-end
-
-local function UpdateESP()
-    if not ESP then return end
-
-    local myCharacter = Player.Character
-    local myRoot = myCharacter and myCharacter:FindFirstChild("HumanoidRootPart")
-
-    if not myRoot then return end
-
-    for _, target in pairs(Players:GetPlayers()) do
-        if target ~= Player then
-            if not ESPObjects[target] then
-                CreateESP(target)
-            end
-
-            local objects = ESPObjects[target]
-            local character = target.Character
-            local root = character and character:FindFirstChild("HumanoidRootPart")
-
-            if objects and root then
-                local distance = (myRoot.Position - root.Position).Magnitude
-
-                objects[2].Enabled = ShowDistance
-                objects[3].Text = ShowDistance and
-                    target.Name .. " | " .. math.floor(distance) .. " studs"
-                    or target.Name
-            end
-        end
-    end
-end
-
-ESPButton.MouseButton1Click:Connect(function()
-    ESP = not ESP
-    ESPButton.Text = ESP and "ESP: ON" or "ESP: OFF"
-
-    if ESP then
-        for _, target in pairs(Players:GetPlayers()) do
-            CreateESP(target)
-        end
+smoothBox.FocusLost:Connect(function(enterPressed: boolean)
+    local num = tonumber(smoothBox.Text)
+    if num then
+        Config.Smoothness = math.clamp(num, Config.MinSmooth, Config.MaxSmooth)
+        smoothBox.Text = tostring(Config.Smoothness)
     else
-        ClearESP()
+        smoothBox.Text = tostring(Config.Smoothness)
     end
 end)
 
-DistanceButton.MouseButton1Click:Connect(function()
-    ShowDistance = not ShowDistance
-    DistanceButton.Text = ShowDistance and "DISTÂNCIA: ON" or "DISTÂNCIA: OFF"
+local originalSize = mainFrame.Size
+local minimizedSize = UDim2.fromOffset(340, 44)
+
+minimizeBtn.MouseButton1Click:Connect(function()
+    State.Minimized = not State.Minimized
+    local targetSize = State.Minimized and minimizedSize or originalSize
+    local tween = TweenService:Create(
+        mainFrame,
+        TweenInfo.new(0.2, Enum.EasingStyle.Quad, Enum.EasingDirection.Out),
+        { Size = targetSize }
+    )
+    tween:Play()
+    scrollFrame.Visible = not State.Minimized
+    minimizeBtn.Text = State.Minimized and "+" or "—"
 end)
 
-Players.PlayerAdded:Connect(function(target)
-    target.CharacterAdded:Connect(function()
-        task.wait(1)
-        if ESP then
-            CreateESP(target)
-        end
-    end)
+closeBtn.MouseButton1Click:Connect(function()
+    State.MenuVisible = false
+    mainFrame.Visible = false
+    setFOVEnabled(false)
+    setCameraActive(false)
 end)
 
-Players.PlayerRemoving:Connect(function(target)
-    if ESPObjects[target] then
-        for _, object in pairs(ESPObjects[target]) do
-            object:Destroy()
-        end
-        ESPObjects[target] = nil
+UserInputService.InputBegan:Connect(function(input: InputObject, gameProcessed: boolean)
+    if gameProcessed then return end
+    if input.KeyCode == Enum.KeyCode.H then
+        State.MenuVisible = not State.MenuVisible
+        mainFrame.Visible = State.MenuVisible
     end
 end)
 
-InvisibleButton.MouseButton1Click:Connect(function()
-    Invisible = not Invisible
-    InvisibleButton.Text = Invisible and
-        "INVISIBILIDADE LOCAL: ON" or
-        "INVISIBILIDADE LOCAL: OFF"
+local dragging = false
+local dragStart: Vector2? = nil
+local startPos: UDim2? = nil
 
-    local character = Player.Character
-    if not character then return end
-
-    for _, object in pairs(character:GetDescendants()) do
-        if object:IsA("BasePart") or object:IsA("Decal") then
-            if Invisible then
-                OriginalTransparency[object] = object.LocalTransparencyModifier
-                object.LocalTransparencyModifier = 1
-            else
-                object.LocalTransparencyModifier = OriginalTransparency[object] or 0
-                OriginalTransparency[object] = nil
-            end
-        end
-    end
-end)
-
-local Icon = Create("TextButton", {
-    Size = UDim2.fromOffset(55, 55),
-    Position = UDim2.new(0, 20, 0.5, 0),
-    BackgroundColor3 = Color3.fromRGB(40, 110, 195),
-    Text = "M",
-    TextColor3 = Color3.new(1, 1, 1),
-    TextSize = 25,
-    Font = Enum.Font.GothamBold
-}, GUI)
-
-Create("UICorner", {
-    CornerRadius = UDim.new(1, 0)
-}, Icon)
-
-Create("UIStroke", {
-    Color = Color3.fromRGB(120, 190, 255),
-    Thickness = 2
-}, Icon)
-
-local function MakeDraggable(object, callback)
-    local dragging = false
-    local moved = false
-    local startPosition
-    local startInput
-
-    object.InputBegan:Connect(function(input)
-        if input.UserInputType == Enum.UserInputType.MouseButton1
+titleBar.InputBegan:Connect(function(input: InputObject)
+    if input.UserInputType == Enum.UserInputType.MouseButton1
         or input.UserInputType == Enum.UserInputType.Touch then
-            dragging = true
-            moved = false
-            startInput = input.Position
-            startPosition = object.Position
-        end
-    end)
+        dragging = true
+        dragStart = Vector2.new(input.Position.X, input.Position.Y)
+        startPos = mainFrame.Position
+    end
+end)
 
-    UIS.InputChanged:Connect(function(input)
-        if dragging and (
-            input.UserInputType == Enum.UserInputType.MouseMovement
-            or input.UserInputType == Enum.UserInputType.Touch
-        ) then
-            local delta = input.Position - startInput
-
-            if math.abs(delta.X) > 5 or math.abs(delta.Y) > 5 then
-                moved = true
-            end
-
-            object.Position = UDim2.new(
-                startPosition.X.Scale,
-                startPosition.X.Offset + delta.X,
-                startPosition.Y.Scale,
-                startPosition.Y.Offset + delta.Y
+UserInputService.InputChanged:Connect(function(input: InputObject)
+    if dragging and dragStart and startPos then
+        if input.UserInputType == Enum.UserInputType.MouseMovement
+            or input.UserInputType == Enum.UserInputType.Touch then
+            local delta = Vector2.new(input.Position.X, input.Position.Y) - dragStart
+            mainFrame.Position = UDim2.new(
+                startPos.X.Scale, startPos.X.Offset + delta.X,
+                startPos.Y.Scale, startPos.Y.Offset + delta.Y
             )
         end
-    end)
+    end
+end)
 
-    UIS.InputEnded:Connect(function(input)
-        if input.UserInputType == Enum.UserInputType.MouseButton1
+UserInputService.InputEnded:Connect(function(input: InputObject)
+    if input.UserInputType == Enum.UserInputType.MouseButton1
         or input.UserInputType == Enum.UserInputType.Touch then
-            if dragging and not moved then
-                callback()
-            end
+        dragging = false
+        dragStart = nil
+        startPos = nil
+    end
+end)
 
-            dragging = false
-        end
-    end)
+local function getLocalHead(): BasePart?
+    local char = LocalPlayer.Character
+    if not char then return nil end
+    return char:FindFirstChild("Head") :: BasePart?
 end
 
-MakeDraggable(Icon, function()
-    Main.Visible = true
+RunService.RenderStepped:Connect(function(dt: number)
+    if State.FOVEnabled then
+        local vp = Camera.ViewportSize
+        fovFrame.Position = UDim2.fromOffset(vp.X / 2, vp.Y / 2)
+        crossH.Position = UDim2.fromOffset(vp.X / 2, vp.Y / 2)
+        crossV.Position = UDim2.fromOffset(vp.X / 2, vp.Y / 2)
+    end
+
+    if State.CameraActive then
+        local head = getLocalHead()
+        if head then
+            local camPos = Camera.CFrame.Position
+            local lookTarget = head.Position + head.CFrame.LookVector * 10
+            local desiredCFrame = CFrame.lookAt(camPos, lookTarget)
+            local alpha = math.clamp(Config.Smoothness, 0.02, 1)
+            Camera.CFrame = Camera.CFrame:Lerp(desiredCFrame, alpha)
+        end
+    end
 end)
 
-Minimize.MouseButton1Click:Connect(function()
-    Main.Visible = false
-end)
+setFOVEnabled(false)
+setCameraActive(false)
+updateFOVVisual()
 
-RunService.RenderStepped:Connect(UpdateESP)
-
-Player.CharacterAdded:Connect(function()
-    StopFly()
-    OriginalTransparency = {}
-    Invisible = false
-    InvisibleButton.Text = "INVISIBILIDADE LOCAL: OFF"
-
-    task.wait(1)
-    UpdateCharacter()
-end)
-
-Layout:GetPropertyChangedSignal("AbsoluteContentSize"):Connect(function()
-    Content.CanvasSize = UDim2.new(0, 0, 0, Layout.AbsoluteContentSize.Y + 20)
-end)
-
-UpdateCharacter()
-
-Main.Visible = true
-Icon.Visible = true
+print("[Control Panel] 已加载。按 H 键显示/隐藏菜单。")
