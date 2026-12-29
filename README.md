@@ -1,89 +1,71 @@
 
-local Players = game:GetService("Players")
-local RunService = game:GetService("RunService")
+local floatingIcon = Instance.new("TextButton")
+floatingIcon.Name = "FloatingIcon"
+floatingIcon.Size = UDim2.new(0, 55, 0, 55)
+floatingIcon.Position = UDim2.new(0, 20, 0.5, 0)
+floatingIcon.BackgroundColor3 = Color3.fromRGB(45, 110, 190)
+floatingIcon.Text = "M"
+floatingIcon.TextColor3 = Color3.new(1, 1, 1)
+floatingIcon.TextSize = 25
+floatingIcon.Font = Enum.Font.GothamBold
+floatingIcon.Parent = gui
 
-local player = Players.LocalPlayer
+local corner = Instance.new("UICorner")
+corner.CornerRadius = UDim.new(1, 0)
+corner.Parent = floatingIcon
 
-local flying = false
-local speed = 50
-local connection
-local bodyVelocity
-local bodyGyro
+local stroke = Instance.new("UIStroke")
+stroke.Color = Color3.fromRGB(120, 190, 255)
+stroke.Thickness = 2
+stroke.Parent = floatingIcon
 
-local gui = Instance.new("ScreenGui")
-gui.Name = "FlyGUI"
-gui.ResetOnSpawn = false
-gui.Parent = game:GetService("CoreGui")
+local dragging = false
+local moved = false
+local dragStart
+local startPosition
 
-local button = Instance.new("TextButton")
-button.Size = UDim2.new(0, 130, 0, 45)
-button.Position = UDim2.new(0.5, -65, 0.8, 0)
-button.BackgroundColor3 = Color3.fromRGB(35, 35, 35)
-button.TextColor3 = Color3.fromRGB(255, 255, 255)
-button.TextSize = 18
-button.Text = "VOAR: OFF"
-button.Parent = gui
+floatingIcon.InputBegan:Connect(function(input)
+    if input.UserInputType == Enum.UserInputType.MouseButton1 or
+       input.UserInputType == Enum.UserInputType.Touch then
 
-local function stopFlying()
-    flying = false
-    button.Text = "VOAR: OFF"
-
-    if connection then
-        connection:Disconnect()
-        connection = nil
-    end
-
-    if bodyVelocity then
-        bodyVelocity:Destroy()
-        bodyVelocity = nil
-    end
-
-    if bodyGyro then
-        bodyGyro:Destroy()
-        bodyGyro = nil
-    end
-end
-
-local function startFlying()
-    local character = player.Character or player.CharacterAdded:Wait()
-    local humanoid = character:WaitForChild("Humanoid")
-    local root = character:WaitForChild("HumanoidRootPart")
-
-    flying = true
-    button.Text = "VOAR: ON"
-
-    bodyVelocity = Instance.new("BodyVelocity")
-    bodyVelocity.MaxForce = Vector3.new(100000, 100000, 100000)
-    bodyVelocity.Velocity = Vector3.zero
-    bodyVelocity.Parent = root
-
-    bodyGyro = Instance.new("BodyGyro")
-    bodyGyro.MaxTorque = Vector3.new(100000, 100000, 100000)
-    bodyGyro.P = 10000
-    bodyGyro.CFrame = root.CFrame
-    bodyGyro.Parent = root
-
-    humanoid.PlatformStand = true
-
-    connection = RunService.RenderStepped:Connect(function()
-        if not flying then return end
-
-        local camera = workspace.CurrentCamera
-        local direction = humanoid.MoveDirection
-
-        bodyVelocity.Velocity = direction * speed + Vector3.new(0, 5, 0)
-        bodyGyro.CFrame = camera.CFrame
-    end)
-end
-
-button.MouseButton1Click:Connect(function()
-    if flying then
-        stopFlying()
-    else
-        startFlying()
+        dragging = true
+        moved = false
+        dragStart = input.Position
+        startPosition = floatingIcon.Position
     end
 end)
 
-player.CharacterAdded:Connect(function()
-    stopFlying()
+UserInputService.InputChanged:Connect(function(input)
+    if dragging and (input.UserInputType == Enum.UserInputType.MouseMovement or
+       input.UserInputType == Enum.UserInputType.Touch) then
+
+        local delta = input.Position - dragStart
+
+        if math.abs(delta.X) > 5 or math.abs(delta.Y) > 5 then
+            moved = true
+        end
+
+        floatingIcon.Position = UDim2.new(
+            startPosition.X.Scale,
+            startPosition.X.Offset + delta.X,
+            startPosition.Y.Scale,
+            startPosition.Y.Offset + delta.Y
+        )
+    end
+end)
+
+UserInputService.InputEnded:Connect(function(input)
+    if input.UserInputType == Enum.UserInputType.MouseButton1 or
+       input.UserInputType == Enum.UserInputType.Touch then
+
+        if dragging and not moved then
+            main.Visible = true
+        end
+
+        dragging = false
+    end
+end)
+
+minimize.MouseButton1Click:Connect(function()
+    main.Visible = false
 end)
