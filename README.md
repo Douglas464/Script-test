@@ -1,13 +1,20 @@
 
 local Players = game:GetService("Players")
 local RunService = game:GetService("RunService")
-local UserInputService = game:GetService("UserInputService")
+local UIS = game:GetService("UserInputService")
+local CoreGui = game:GetService("CoreGui")
 
 local player = Players.LocalPlayer
+
+local old = CoreGui:FindFirstChild("MovementHub")
+if old then old:Destroy() end
+
 local gui = Instance.new("ScreenGui")
 gui.Name = "MovementHub"
 gui.ResetOnSpawn = false
-gui.Parent = game:GetService("CoreGui")
+gui.IgnoreGuiInset = true
+gui.DisplayOrder = 999
+gui.Parent = CoreGui
 
 local flying = false
 local walkSpeed = 16
@@ -17,17 +24,17 @@ local flyConnection
 local bodyVelocity
 local bodyGyro
 
-local function create(class, properties, parent)
-    local object = Instance.new(class)
-    for property, value in pairs(properties) do
-        object[property] = value
+local function create(class, props, parent)
+    local obj = Instance.new(class)
+    for k, v in pairs(props) do
+        obj[k] = v
     end
-    object.Parent = parent
-    return object
+    obj.Parent = parent
+    return obj
 end
 
 local main = create("Frame", {
-    Size = UDim2.new(0, 270, 0, 310),
+    Size = UDim2.fromOffset(270, 310),
     Position = UDim2.new(0.5, -135, 0.5, -155),
     BackgroundColor3 = Color3.fromRGB(24, 25, 33),
     BorderSizePixel = 0,
@@ -46,7 +53,7 @@ create("UICorner", {CornerRadius = UDim.new(0, 12)}, top)
 
 create("TextLabel", {
     Size = UDim2.new(1, -55, 1, 0),
-    Position = UDim2.new(0, 12, 0, 0),
+    Position = UDim2.fromOffset(12, 0),
     BackgroundTransparency = 1,
     Text = "MOVEMENT HUB",
     TextColor3 = Color3.new(1, 1, 1),
@@ -56,13 +63,12 @@ create("TextLabel", {
 }, top)
 
 local minimize = create("TextButton", {
-    Size = UDim2.new(0, 35, 0, 30),
+    Size = UDim2.fromOffset(35, 30),
     Position = UDim2.new(1, -40, 0, 7),
     BackgroundColor3 = Color3.fromRGB(65, 70, 85),
     Text = "-",
     TextColor3 = Color3.new(1, 1, 1),
-    TextSize = 23,
-    Font = Enum.Font.GothamBold
+    TextSize = 23
 }, top)
 
 create("UICorner", {CornerRadius = UDim.new(0, 7)}, minimize)
@@ -70,7 +76,7 @@ create("UICorner", {CornerRadius = UDim.new(0, 7)}, minimize)
 local function makeLabel(text, y)
     return create("TextLabel", {
         Size = UDim2.new(1, -24, 0, 25),
-        Position = UDim2.new(0, 12, 0, y),
+        Position = UDim2.fromOffset(12, y),
         BackgroundTransparency = 1,
         Text = text,
         TextColor3 = Color3.fromRGB(220, 220, 230),
@@ -83,7 +89,7 @@ end
 local function makeBox(value, y)
     local box = create("TextBox", {
         Size = UDim2.new(1, -24, 0, 34),
-        Position = UDim2.new(0, 12, 0, y),
+        Position = UDim2.fromOffset(12, y),
         BackgroundColor3 = Color3.fromRGB(45, 48, 62),
         TextColor3 = Color3.new(1, 1, 1),
         Text = tostring(value),
@@ -99,7 +105,7 @@ end
 local function makeButton(text, y, color)
     local btn = create("TextButton", {
         Size = UDim2.new(1, -24, 0, 38),
-        Position = UDim2.new(0, 12, 0, y),
+        Position = UDim2.fromOffset(12, y),
         BackgroundColor3 = color,
         Text = text,
         TextColor3 = Color3.new(1, 1, 1),
@@ -142,15 +148,15 @@ local function updateCharacter()
 end
 
 applyButton.MouseButton1Click:Connect(function()
-    local newWalk = tonumber(walkBox.Text)
-    local newJump = tonumber(jumpBox.Text)
+    local w = tonumber(walkBox.Text)
+    local j = tonumber(jumpBox.Text)
 
-    if newWalk and newWalk >= 0 and newWalk <= 500 then
-        walkSpeed = newWalk
+    if w and w >= 0 and w <= 500 then
+        walkSpeed = w
     end
 
-    if newJump and newJump >= 0 and newJump <= 500 then
-        jumpPower = newJump
+    if j and j >= 0 and j <= 500 then
+        jumpPower = j
     end
 
     updateCharacter()
@@ -217,17 +223,17 @@ local function startFlying()
             return
         end
 
-        local direction = humanoid.MoveDirection
         local vertical = 0
 
-        if UserInputService:IsKeyDown(Enum.KeyCode.Space) then
+        if UIS:IsKeyDown(Enum.KeyCode.Space) then
             vertical = 1
-        elseif UserInputService:IsKeyDown(Enum.KeyCode.LeftControl) then
+        elseif UIS:IsKeyDown(Enum.KeyCode.LeftControl) then
             vertical = -1
         end
 
         bodyVelocity.Velocity =
-            direction * flySpeed + Vector3.new(0, vertical * flySpeed, 0)
+            humanoid.MoveDirection * flySpeed +
+            Vector3.new(0, vertical * flySpeed, 0)
 
         bodyGyro.CFrame = workspace.CurrentCamera.CFrame
     end)
@@ -241,76 +247,76 @@ flyButton.MouseButton1Click:Connect(function()
     end
 end)
 
-local floatingIcon = create("TextButton", {
+local icon = create("TextButton", {
     Name = "FloatingIcon",
-    Size = UDim2.new(0, 55, 0, 55),
+    Size = UDim2.fromOffset(55, 55),
     Position = UDim2.new(0, 20, 0.5, 0),
     BackgroundColor3 = Color3.fromRGB(40, 110, 195),
     Text = "M",
     TextColor3 = Color3.new(1, 1, 1),
     TextSize = 25,
-    Font = Enum.Font.GothamBold,
-    Visible = true
+    Font = Enum.Font.GothamBold
 }, gui)
 
-create("UICorner", {CornerRadius = UDim.new(1, 0)}, floatingIcon)
+create("UICorner", {CornerRadius = UDim.new(1, 0)}, icon)
 
 create("UIStroke", {
     Color = Color3.fromRGB(120, 190, 255),
     Thickness = 2
-}, floatingIcon)
+}, icon)
 
-local dragging = false
-local moved = false
-local dragStart
-local startPosition
-local activeInput
+local function makeDraggable(object, onClick)
+    local dragging = false
+    local moved = false
+    local start
+    local original
 
-floatingIcon.InputBegan:Connect(function(input)
-    if input.UserInputType == Enum.UserInputType.MouseButton1 or
-       input.UserInputType == Enum.UserInputType.Touch then
-
-        dragging = true
-        moved = false
-        dragStart = input.Position
-        startPosition = floatingIcon.Position
-        activeInput = input
-    end
-end)
-
-UserInputService.InputChanged:Connect(function(input)
-    if not dragging then return end
-
-    if input.UserInputType == Enum.UserInputType.MouseMovement or
-       input.UserInputType == Enum.UserInputType.Touch then
-
-        local delta = input.Position - dragStart
-
-        if math.abs(delta.X) > 5 or math.abs(delta.Y) > 5 then
-            moved = true
+    object.InputBegan:Connect(function(input)
+        if input.UserInputType == Enum.UserInputType.MouseButton1
+        or input.UserInputType == Enum.UserInputType.Touch then
+            dragging = true
+            moved = false
+            start = input.Position
+            original = object.Position
         end
+    end)
 
-        floatingIcon.Position = UDim2.new(
-            startPosition.X.Scale,
-            startPosition.X.Offset + delta.X,
-            startPosition.Y.Scale,
-            startPosition.Y.Offset + delta.Y
-        )
-    end
-end)
+    UIS.InputChanged:Connect(function(input)
+        if dragging and (
+            input.UserInputType == Enum.UserInputType.MouseMovement
+            or input.UserInputType == Enum.UserInputType.Touch
+        ) then
+            local delta = input.Position - start
 
-UserInputService.InputEnded:Connect(function(input)
-    if input.UserInputType == Enum.UserInputType.MouseButton1 or
-       input.UserInputType == Enum.UserInputType.Touch then
+            if math.abs(delta.X) > 5 or math.abs(delta.Y) > 5 then
+                moved = true
+            end
 
-        if dragging and not moved then
-            main.Visible = true
+            object.Position = UDim2.new(
+                original.X.Scale,
+                original.X.Offset + delta.X,
+                original.Y.Scale,
+                original.Y.Offset + delta.Y
+            )
         end
+    end)
 
-        dragging = false
-        activeInput = nil
-    end
+    UIS.InputEnded:Connect(function(input)
+        if input.UserInputType == Enum.UserInputType.MouseButton1
+        or input.UserInputType == Enum.UserInputType.Touch then
+            if dragging and not moved then
+                onClick()
+            end
+            dragging = false
+        end
+    end)
+end
+
+makeDraggable(icon, function()
+    main.Visible = true
 end)
+
+makeDraggable(top, function() end)
 
 minimize.MouseButton1Click:Connect(function()
     main.Visible = false
@@ -323,3 +329,6 @@ player.CharacterAdded:Connect(function()
 end)
 
 updateCharacter()
+
+main.Visible = true
+icon.Visible = true
