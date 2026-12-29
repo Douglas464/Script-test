@@ -4,185 +4,228 @@ local RunService = game:GetService("RunService")
 local UIS = game:GetService("UserInputService")
 local CoreGui = game:GetService("CoreGui")
 
-local player = Players.LocalPlayer
+local Player = Players.LocalPlayer
+local Camera = workspace.CurrentCamera
 
 local old = CoreGui:FindFirstChild("MovementHub")
 if old then old:Destroy() end
 
-local gui = Instance.new("ScreenGui")
-gui.Name = "MovementHub"
-gui.ResetOnSpawn = false
-gui.IgnoreGuiInset = true
-gui.DisplayOrder = 999
-gui.Parent = CoreGui
+local GUI = Instance.new("ScreenGui")
+GUI.Name = "MovementHub"
+GUI.ResetOnSpawn = false
+GUI.IgnoreGuiInset = true
+GUI.DisplayOrder = 999
+GUI.Parent = CoreGui
 
-local flying = false
-local walkSpeed = 16
-local jumpPower = 50
-local flySpeed = 50
-local flyConnection
-local bodyVelocity
-local bodyGyro
+local Fly = false
+local ESP = false
+local Invisible = false
 
-local function create(class, props, parent)
-    local obj = Instance.new(class)
-    for k, v in pairs(props) do
-        obj[k] = v
+local WalkSpeed = 16
+local JumpPower = 50
+local FlySpeed = 50
+
+local FlyConnection
+local BodyVelocity
+local BodyGyro
+
+local ESPObjects = {}
+local OriginalTransparency = {}
+
+local function Create(class, properties, parent)
+    local object = Instance.new(class)
+    for key, value in pairs(properties) do
+        object[key] = value
     end
-    obj.Parent = parent
-    return obj
+    object.Parent = parent
+    return object
 end
 
-local main = create("Frame", {
-    Size = UDim2.fromOffset(270, 310),
-    Position = UDim2.new(0.5, -135, 0.5, -155),
-    BackgroundColor3 = Color3.fromRGB(24, 25, 33),
-    BorderSizePixel = 0,
-    Visible = true
-}, gui)
-
-create("UICorner", {CornerRadius = UDim.new(0, 12)}, main)
-
-local top = create("Frame", {
-    Size = UDim2.new(1, 0, 0, 45),
-    BackgroundColor3 = Color3.fromRGB(39, 43, 57),
+local Main = Create("Frame", {
+    Size = UDim2.fromOffset(290, 420),
+    Position = UDim2.new(0.5, -145, 0.5, -210),
+    BackgroundColor3 = Color3.fromRGB(22, 24, 34),
     BorderSizePixel = 0
-}, main)
+}, GUI)
 
-create("UICorner", {CornerRadius = UDim.new(0, 12)}, top)
+Create("UICorner", {
+    CornerRadius = UDim.new(0, 12)
+}, Main)
 
-create("TextLabel", {
-    Size = UDim2.new(1, -55, 1, 0),
+Create("UIStroke", {
+    Color = Color3.fromRGB(55, 120, 210),
+    Thickness = 1.5
+}, Main)
+
+local Header = Create("Frame", {
+    Size = UDim2.new(1, 0, 0, 45),
+    BackgroundColor3 = Color3.fromRGB(35, 42, 60),
+    BorderSizePixel = 0
+}, Main)
+
+Create("UICorner", {
+    CornerRadius = UDim.new(0, 12)
+}, Header)
+
+Create("TextLabel", {
+    Size = UDim2.new(1, -60, 1, 0),
     Position = UDim2.fromOffset(12, 0),
     BackgroundTransparency = 1,
     Text = "MOVEMENT HUB",
     TextColor3 = Color3.new(1, 1, 1),
-    TextSize = 17,
     Font = Enum.Font.GothamBold,
+    TextSize = 17,
     TextXAlignment = Enum.TextXAlignment.Left
-}, top)
+}, Header)
 
-local minimize = create("TextButton", {
+local Minimize = Create("TextButton", {
     Size = UDim2.fromOffset(35, 30),
-    Position = UDim2.new(1, -40, 0, 7),
-    BackgroundColor3 = Color3.fromRGB(65, 70, 85),
+    Position = UDim2.new(1, -42, 0, 7),
+    BackgroundColor3 = Color3.fromRGB(65, 75, 95),
     Text = "-",
     TextColor3 = Color3.new(1, 1, 1),
-    TextSize = 23
-}, top)
+    TextSize = 22
+}, Header)
 
-create("UICorner", {CornerRadius = UDim.new(0, 7)}, minimize)
+Create("UICorner", {
+    CornerRadius = UDim.new(0, 7)
+}, Minimize)
 
-local function makeLabel(text, y)
-    return create("TextLabel", {
-        Size = UDim2.new(1, -24, 0, 25),
-        Position = UDim2.fromOffset(12, y),
+local Content = Create("ScrollingFrame", {
+    Size = UDim2.new(1, 0, 1, -50),
+    Position = UDim2.fromOffset(0, 48),
+    BackgroundTransparency = 1,
+    BorderSizePixel = 0,
+    ScrollBarThickness = 3,
+    CanvasSize = UDim2.new(0, 0, 0, 480)
+}, Main)
+
+local Layout = Create("UIListLayout", {
+    Padding = UDim.new(0, 8),
+    HorizontalAlignment = Enum.HorizontalAlignment.Center,
+    SortOrder = Enum.SortOrder.LayoutOrder
+}, Content)
+
+Create("UIPadding", {
+    PaddingTop = UDim.new(0, 8),
+    PaddingBottom = UDim.new(0, 10)
+}, Content)
+
+local function Label(text)
+    return Create("TextLabel", {
+        Size = UDim2.new(1, -20, 0, 24),
         BackgroundTransparency = 1,
         Text = text,
-        TextColor3 = Color3.fromRGB(220, 220, 230),
-        TextSize = 14,
-        Font = Enum.Font.Gotham,
+        TextColor3 = Color3.fromRGB(120, 185, 255),
+        Font = Enum.Font.GothamBold,
+        TextSize = 13,
         TextXAlignment = Enum.TextXAlignment.Left
-    }, main)
+    }, Content)
 end
 
-local function makeBox(value, y)
-    local box = create("TextBox", {
-        Size = UDim2.new(1, -24, 0, 34),
-        Position = UDim2.fromOffset(12, y),
-        BackgroundColor3 = Color3.fromRGB(45, 48, 62),
+local function Button(text, color)
+    local button = Create("TextButton", {
+        Size = UDim2.new(1, -20, 0, 38),
+        BackgroundColor3 = color or Color3.fromRGB(43, 53, 75),
+        Text = text,
         TextColor3 = Color3.new(1, 1, 1),
-        Text = tostring(value),
+        Font = Enum.Font.GothamBold,
         TextSize = 14,
-        Font = Enum.Font.Gotham,
-        ClearTextOnFocus = false
-    }, main)
+        AutoButtonColor = true
+    }, Content)
 
-    create("UICorner", {CornerRadius = UDim.new(0, 7)}, box)
+    Create("UICorner", {
+        CornerRadius = UDim.new(0, 7)
+    }, button)
+
+    return button
+end
+
+local function Input(default)
+    local box = Create("TextBox", {
+        Size = UDim2.new(1, -20, 0, 35),
+        BackgroundColor3 = Color3.fromRGB(40, 45, 60),
+        Text = tostring(default),
+        TextColor3 = Color3.new(1, 1, 1),
+        PlaceholderText = "Digite um valor",
+        Font = Enum.Font.Gotham,
+        TextSize = 14,
+        ClearTextOnFocus = false
+    }, Content)
+
+    Create("UICorner", {
+        CornerRadius = UDim.new(0, 7)
+    }, box)
+
     return box
 end
 
-local function makeButton(text, y, color)
-    local btn = create("TextButton", {
-        Size = UDim2.new(1, -24, 0, 38),
-        Position = UDim2.fromOffset(12, y),
-        BackgroundColor3 = color,
-        Text = text,
-        TextColor3 = Color3.new(1, 1, 1),
-        TextSize = 14,
-        Font = Enum.Font.GothamBold
-    }, main)
+Label("MOVIMENTAÇÃO")
 
-    create("UICorner", {CornerRadius = UDim.new(0, 7)}, btn)
-    return btn
-end
+local WalkInput = Input(16)
+local JumpInput = Input(50)
 
-makeLabel("Velocidade de caminhada", 55)
-local walkBox = makeBox(16, 80)
+local ApplyButton = Button("APLICAR VELOCIDADE E PULO")
+local FlyButton = Button("FLY: OFF", Color3.fromRGB(35, 115, 75))
 
-makeLabel("Altura do pulo", 122)
-local jumpBox = makeBox(50, 147)
+Label("JOGADORES")
 
-local applyButton = makeButton(
-    "APLICAR CONFIGURAÇÕES",
-    192,
-    Color3.fromRGB(40, 105, 185)
-)
+local ESPButton = Button("ESP: OFF")
+local DistanceButton = Button("DISTÂNCIA: ON")
 
-local flyButton = makeButton(
-    "VOAR: OFF",
-    242,
-    Color3.fromRGB(40, 135, 85)
-)
+Label("APARÊNCIA")
 
-local function updateCharacter()
-    local character = player.Character
+local InvisibleButton = Button("INVISIBILIDADE LOCAL: OFF")
+
+local function UpdateCharacter()
+    local character = Player.Character
     if not character then return end
 
     local humanoid = character:FindFirstChildOfClass("Humanoid")
+
     if humanoid then
-        humanoid.WalkSpeed = walkSpeed
+        humanoid.WalkSpeed = WalkSpeed
         humanoid.UseJumpPower = true
-        humanoid.JumpPower = jumpPower
+        humanoid.JumpPower = JumpPower
     end
 end
 
-applyButton.MouseButton1Click:Connect(function()
-    local w = tonumber(walkBox.Text)
-    local j = tonumber(jumpBox.Text)
+ApplyButton.MouseButton1Click:Connect(function()
+    local w = tonumber(WalkInput.Text)
+    local j = tonumber(JumpInput.Text)
 
     if w and w >= 0 and w <= 500 then
-        walkSpeed = w
+        WalkSpeed = w
     end
 
     if j and j >= 0 and j <= 500 then
-        jumpPower = j
+        JumpPower = j
     end
 
-    updateCharacter()
+    UpdateCharacter()
 end)
 
-local function stopFlying()
-    flying = false
-    flyButton.Text = "VOAR: OFF"
-    flyButton.BackgroundColor3 = Color3.fromRGB(40, 135, 85)
+local function StopFly()
+    Fly = false
+    FlyButton.Text = "FLY: OFF"
+    FlyButton.BackgroundColor3 = Color3.fromRGB(35, 115, 75)
 
-    if flyConnection then
-        flyConnection:Disconnect()
-        flyConnection = nil
+    if FlyConnection then
+        FlyConnection:Disconnect()
+        FlyConnection = nil
     end
 
-    if bodyVelocity then
-        bodyVelocity:Destroy()
-        bodyVelocity = nil
+    if BodyVelocity then
+        BodyVelocity:Destroy()
+        BodyVelocity = nil
     end
 
-    if bodyGyro then
-        bodyGyro:Destroy()
-        bodyGyro = nil
+    if BodyGyro then
+        BodyGyro:Destroy()
+        BodyGyro = nil
     end
 
-    local character = player.Character
+    local character = Player.Character
     local humanoid = character and character:FindFirstChildOfClass("Humanoid")
 
     if humanoid then
@@ -191,8 +234,8 @@ local function stopFlying()
     end
 end
 
-local function startFlying()
-    local character = player.Character
+local function StartFly()
+    local character = Player.Character
     if not character then return end
 
     local humanoid = character:FindFirstChildOfClass("Humanoid")
@@ -200,26 +243,26 @@ local function startFlying()
 
     if not humanoid or not root then return end
 
-    flying = true
-    flyButton.Text = "VOAR: ON"
-    flyButton.BackgroundColor3 = Color3.fromRGB(190, 65, 55)
+    Fly = true
+    FlyButton.Text = "FLY: ON"
+    FlyButton.BackgroundColor3 = Color3.fromRGB(180, 65, 55)
 
     humanoid.PlatformStand = true
 
-    bodyVelocity = Instance.new("BodyVelocity")
-    bodyVelocity.MaxForce = Vector3.new(100000, 100000, 100000)
-    bodyVelocity.Velocity = Vector3.zero
-    bodyVelocity.Parent = root
+    BodyVelocity = Instance.new("BodyVelocity")
+    BodyVelocity.MaxForce = Vector3.new(100000, 100000, 100000)
+    BodyVelocity.Velocity = Vector3.zero
+    BodyVelocity.Parent = root
 
-    bodyGyro = Instance.new("BodyGyro")
-    bodyGyro.MaxTorque = Vector3.new(100000, 100000, 100000)
-    bodyGyro.P = 10000
-    bodyGyro.CFrame = root.CFrame
-    bodyGyro.Parent = root
+    BodyGyro = Instance.new("BodyGyro")
+    BodyGyro.MaxTorque = Vector3.new(100000, 100000, 100000)
+    BodyGyro.P = 10000
+    BodyGyro.CFrame = root.CFrame
+    BodyGyro.Parent = root
 
-    flyConnection = RunService.RenderStepped:Connect(function()
-        if not flying or not root.Parent then
-            stopFlying()
+    FlyConnection = RunService.RenderStepped:Connect(function()
+        if not Fly or not root.Parent then
+            StopFly()
             return
         end
 
@@ -231,24 +274,159 @@ local function startFlying()
             vertical = -1
         end
 
-        bodyVelocity.Velocity =
-            humanoid.MoveDirection * flySpeed +
-            Vector3.new(0, vertical * flySpeed, 0)
+        BodyVelocity.Velocity =
+            humanoid.MoveDirection * FlySpeed +
+            Vector3.new(0, vertical * FlySpeed, 0)
 
-        bodyGyro.CFrame = workspace.CurrentCamera.CFrame
+        BodyGyro.CFrame = Camera.CFrame
     end)
 end
 
-flyButton.MouseButton1Click:Connect(function()
-    if flying then
-        stopFlying()
+FlyButton.MouseButton1Click:Connect(function()
+    if Fly then
+        StopFly()
     else
-        startFlying()
+        StartFly()
     end
 end)
 
-local icon = create("TextButton", {
-    Name = "FloatingIcon",
+local function ClearESP()
+    for player, objects in pairs(ESPObjects) do
+        for _, object in pairs(objects) do
+            object:Destroy()
+        end
+    end
+
+    ESPObjects = {}
+end
+
+local ShowDistance = true
+
+local function CreateESP(target)
+    if target == Player or ESPObjects[target] then return end
+
+    local character = target.Character
+    if not character then return end
+
+    local highlight = Instance.new("Highlight")
+    highlight.FillColor = Color3.fromRGB(50, 150, 255)
+    highlight.OutlineColor = Color3.fromRGB(255, 255, 255)
+    highlight.FillTransparency = 0.75
+    highlight.Adornee = character
+    highlight.Parent = GUI
+
+    local billboard = Instance.new("BillboardGui")
+    billboard.Size = UDim2.fromOffset(150, 30)
+    billboard.StudsOffset = Vector3.new(0, 3.5, 0)
+    billboard.AlwaysOnTop = true
+    billboard.Adornee = character:FindFirstChild("Head")
+    billboard.Parent = GUI
+
+    local text = Instance.new("TextLabel")
+    text.Size = UDim2.fromScale(1, 1)
+    text.BackgroundTransparency = 1
+    text.TextColor3 = Color3.new(1, 1, 1)
+    text.TextStrokeTransparency = 0
+    text.TextSize = 14
+    text.Font = Enum.Font.GothamBold
+    text.Parent = billboard
+
+    ESPObjects[target] = {
+        highlight,
+        billboard,
+        text
+    }
+end
+
+local function UpdateESP()
+    if not ESP then return end
+
+    local myCharacter = Player.Character
+    local myRoot = myCharacter and myCharacter:FindFirstChild("HumanoidRootPart")
+
+    if not myRoot then return end
+
+    for _, target in pairs(Players:GetPlayers()) do
+        if target ~= Player then
+            if not ESPObjects[target] then
+                CreateESP(target)
+            end
+
+            local objects = ESPObjects[target]
+            local character = target.Character
+            local root = character and character:FindFirstChild("HumanoidRootPart")
+
+            if objects and root then
+                local distance = (myRoot.Position - root.Position).Magnitude
+
+                objects[2].Enabled = ShowDistance
+                objects[3].Text = ShowDistance and
+                    target.Name .. " | " .. math.floor(distance) .. " studs"
+                    or target.Name
+            end
+        end
+    end
+end
+
+ESPButton.MouseButton1Click:Connect(function()
+    ESP = not ESP
+    ESPButton.Text = ESP and "ESP: ON" or "ESP: OFF"
+
+    if ESP then
+        for _, target in pairs(Players:GetPlayers()) do
+            CreateESP(target)
+        end
+    else
+        ClearESP()
+    end
+end)
+
+DistanceButton.MouseButton1Click:Connect(function()
+    ShowDistance = not ShowDistance
+    DistanceButton.Text = ShowDistance and "DISTÂNCIA: ON" or "DISTÂNCIA: OFF"
+end)
+
+Players.PlayerAdded:Connect(function(target)
+    target.CharacterAdded:Connect(function()
+        task.wait(1)
+        if ESP then
+            CreateESP(target)
+        end
+    end)
+end)
+
+Players.PlayerRemoving:Connect(function(target)
+    if ESPObjects[target] then
+        for _, object in pairs(ESPObjects[target]) do
+            object:Destroy()
+        end
+        ESPObjects[target] = nil
+    end
+end)
+
+InvisibleButton.MouseButton1Click:Connect(function()
+    Invisible = not Invisible
+    InvisibleButton.Text = Invisible and
+        "INVISIBILIDADE LOCAL: ON" or
+        "INVISIBILIDADE LOCAL: OFF"
+
+    local character = Player.Character
+    if not character then return end
+
+    for _, object in pairs(character:GetDescendants()) do
+        if object:IsA("BasePart") or object:IsA("Decal") then
+            if Invisible then
+                OriginalTransparency[object] = object.LocalTransparencyModifier
+                object.LocalTransparencyModifier = 1
+            else
+                object.LocalTransparencyModifier = OriginalTransparency[object] or 0
+                OriginalTransparency[object] = nil
+            end
+        end
+    end
+end)
+
+local Icon = Create("TextButton", {
     Size = UDim2.fromOffset(55, 55),
     Position = UDim2.new(0, 20, 0.5, 0),
     BackgroundColor3 = Color3.fromRGB(40, 110, 195),
@@ -256,28 +434,30 @@ local icon = create("TextButton", {
     TextColor3 = Color3.new(1, 1, 1),
     TextSize = 25,
     Font = Enum.Font.GothamBold
-}, gui)
+}, GUI)
 
-create("UICorner", {CornerRadius = UDim.new(1, 0)}, icon)
+Create("UICorner", {
+    CornerRadius = UDim.new(1, 0)
+}, Icon)
 
-create("UIStroke", {
+Create("UIStroke", {
     Color = Color3.fromRGB(120, 190, 255),
     Thickness = 2
-}, icon)
+}, Icon)
 
-local function makeDraggable(object, onClick)
+local function MakeDraggable(object, callback)
     local dragging = false
     local moved = false
-    local start
-    local original
+    local startPosition
+    local startInput
 
     object.InputBegan:Connect(function(input)
         if input.UserInputType == Enum.UserInputType.MouseButton1
         or input.UserInputType == Enum.UserInputType.Touch then
             dragging = true
             moved = false
-            start = input.Position
-            original = object.Position
+            startInput = input.Position
+            startPosition = object.Position
         end
     end)
 
@@ -286,17 +466,17 @@ local function makeDraggable(object, onClick)
             input.UserInputType == Enum.UserInputType.MouseMovement
             or input.UserInputType == Enum.UserInputType.Touch
         ) then
-            local delta = input.Position - start
+            local delta = input.Position - startInput
 
             if math.abs(delta.X) > 5 or math.abs(delta.Y) > 5 then
                 moved = true
             end
 
             object.Position = UDim2.new(
-                original.X.Scale,
-                original.X.Offset + delta.X,
-                original.Y.Scale,
-                original.Y.Offset + delta.Y
+                startPosition.X.Scale,
+                startPosition.X.Offset + delta.X,
+                startPosition.Y.Scale,
+                startPosition.Y.Offset + delta.Y
             )
         end
     end)
@@ -305,30 +485,39 @@ local function makeDraggable(object, onClick)
         if input.UserInputType == Enum.UserInputType.MouseButton1
         or input.UserInputType == Enum.UserInputType.Touch then
             if dragging and not moved then
-                onClick()
+                callback()
             end
+
             dragging = false
         end
     end)
 end
 
-makeDraggable(icon, function()
-    main.Visible = true
+MakeDraggable(Icon, function()
+    Main.Visible = true
 end)
 
-makeDraggable(top, function() end)
-
-minimize.MouseButton1Click:Connect(function()
-    main.Visible = false
+Minimize.MouseButton1Click:Connect(function()
+    Main.Visible = false
 end)
 
-player.CharacterAdded:Connect(function()
-    stopFlying()
-    task.wait(0.5)
-    updateCharacter()
+RunService.RenderStepped:Connect(UpdateESP)
+
+Player.CharacterAdded:Connect(function()
+    StopFly()
+    OriginalTransparency = {}
+    Invisible = false
+    InvisibleButton.Text = "INVISIBILIDADE LOCAL: OFF"
+
+    task.wait(1)
+    UpdateCharacter()
 end)
 
-updateCharacter()
+Layout:GetPropertyChangedSignal("AbsoluteContentSize"):Connect(function()
+    Content.CanvasSize = UDim2.new(0, 0, 0, Layout.AbsoluteContentSize.Y + 20)
+end)
 
-main.Visible = true
-icon.Visible = true
+UpdateCharacter()
+
+Main.Visible = true
+Icon.Visible = true
