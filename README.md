@@ -1,416 +1,807 @@
---!strict
+--[[
+    DRIVING EMPIRE SPEED CONTROL
+    Executor: Delta
+    Autor: Script personalizado
+    Funcionalidades:
+      - Campo numérico de velocidade
+      - Botão APPLY
+      - Botão RESET
+      - Slider de ajuste
+      - Indicador de velocidade atual
+      - Toggle ON/OFF
+      - Identificação automática do veículo
+--]]
 
-local Players = game:GetService("Players")
-local RunService = game:GetService("RunService")
-local UserInputService = game:GetService("UserInputService")
-local TweenService = game:GetService("TweenService")
+-- ============================================================
+-- SERVIÇOS
+-- ============================================================
+local Players           = game:GetService("Players")
+local RunService        = game:GetService("RunService")
+local UserInputService  = game:GetService("UserInputService")
+local CoreGui           = game:GetService("CoreGui")
 
 local LocalPlayer = Players.LocalPlayer
-local Camera = workspace.CurrentCamera
 
-local Config = {
-    FOVRadius = 120,
-    Smoothness = 0.15,
-    MinFOV = 40,
-    MaxFOV = 400,
-    MinSmooth = 0.02,
-    MaxSmooth = 1.0,
+-- ============================================================
+-- CONFIGURAÇÕES
+-- ============================================================
+local CONFIG = {
+    NOME_UI        = "Driving Empire Speed Control",
+    VERSAO         = "1.0.0",
+    VELOCIDADE_MIN = 0,
+    VELOCIDADE_MAX = 500,
+    VELOCIDADE_PADRAO = 100,
+    COR_FUNDO      = Color3.fromRGB(18, 18, 24),
+    COR_PAINEL     = Color3.fromRGB(28, 28, 36),
+    COR_ACCENT     = Color3.fromRGB(0, 170, 255),
+    COR_TEXTO      = Color3.fromRGB(240, 240, 240),
+    COR_SUBTEXTO   = Color3.fromRGB(160, 160, 170),
+    COR_SUCESSO    = Color3.fromRGB(0, 200, 120),
+    COR_ERRO       = Color3.fromRGB(230, 60, 60),
 }
 
-local State = {
-    MenuVisible = true,
-    Minimized = false,
-    FOVEnabled = false,
-    CameraActive = false,
+-- ============================================================
+-- ESTADO
+-- ============================================================
+local Estado = {
+    ativo           = false,
+    velocidadeAlvo  = CONFIG.VELOCIDADE_PADRAO,
+    veiculoAtual    = nil,
+    conexaoLoop     = nil,
+    veiculoOriginal = {}, -- guarda propriedades originais
 }
 
-local screenGui = Instance.new("ScreenGui")
-screenGui.Name = "PremiumControlPanel"
-screenGui.ResetOnSpawn = false
-screenGui.IgnoreGuiInset = true
-screenGui.DisplayOrder = 10
-screenGui.Parent = LocalPlayer:WaitForChild("PlayerGui")
-
-local fovFrame = Instance.new("Frame")
-fovFrame.Name = "FOVCircle"
-fovFrame.AnchorPoint = Vector2.new(0.5, 0.5)
-fovFrame.Position = UDim2.fromScale(0.5, 0.5)
-fovFrame.Size = UDim2.fromOffset(Config.FOVRadius * 2, Config.FOVRadius * 2)
-fovFrame.BackgroundTransparency = 1
-fovFrame.BorderSizePixel = 0
-fovFrame.Visible = false
-fovFrame.Parent = screenGui
-
-local fovCorner = Instance.new("UICorner")
-fovCorner.CornerRadius = UDim.new(1, 0)
-fovCorner.Parent = fovFrame
-
-local fovStroke = Instance.new("UIStroke")
-fovStroke.Color = Color3.fromRGB(120, 200, 255)
-fovStroke.Thickness = 2
-fovStroke.Transparency = 0.35
-fovStroke.Parent = fovFrame
-
-local crossH = Instance.new("Frame")
-crossH.Name = "CrossH"
-crossH.AnchorPoint = Vector2.new(0.5, 0.5)
-crossH.Position = UDim2.fromScale(0.5, 0.5)
-crossH.Size = UDim2.fromOffset(14, 1)
-crossH.BackgroundColor3 = Color3.fromRGB(120, 200, 255)
-crossH.BackgroundTransparency = 0.5
-crossH.BorderSizePixel = 0
-crossH.Visible = false
-crossH.Parent = screenGui
-
-local crossV = crossH:Clone()
-crossV.Size = UDim2.fromOffset(1, 14)
-crossV.Parent = screenGui
-
-local mainFrame = Instance.new("Frame")
-mainFrame.Name = "MainPanel"
-mainFrame.AnchorPoint = Vector2.new(0, 0)
-mainFrame.Position = UDim2.fromOffset(24, 80)
-mainFrame.Size = UDim2.fromOffset(340, 460)
-mainFrame.BackgroundColor3 = Color3.fromRGB(22, 24, 32)
-mainFrame.BackgroundTransparency = 0.04
-mainFrame.BorderSizePixel = 0
-mainFrame.ClipsDescendants = true
-mainFrame.Parent = screenGui
-
-local mainCorner = Instance.new("UICorner")
-mainCorner.CornerRadius = UDim.new(0, 12)
-mainCorner.Parent = mainFrame
-
-local mainStroke = Instance.new("UIStroke")
-mainStroke.Color = Color3.fromRGB(55, 60, 80)
-mainStroke.Thickness = 1
-mainStroke.Transparency = 0.5
-mainStroke.Parent = mainFrame
-
-local titleBar = Instance.new("Frame")
-titleBar.Name = "TitleBar"
-titleBar.Size = UDim2.new(1, 0, 0, 44)
-titleBar.BackgroundColor3 = Color3.fromRGB(28, 31, 42)
-titleBar.BorderSizePixel = 0
-titleBar.Parent = mainFrame
-
-local titleCorner = Instance.new("UICorner")
-titleCorner.CornerRadius = UDim.new(0, 12)
-titleCorner.Parent = titleBar
-
-local titleLabel = Instance.new("TextLabel")
-titleLabel.Size = UDim2.new(1, -100, 1, 0)
-titleLabel.Position = UDim2.fromOffset(16, 0)
-titleLabel.BackgroundTransparency = 1
-titleLabel.Text = "Control Panel"
-titleLabel.TextColor3 = Color3.fromRGB(230, 235, 250)
-titleLabel.TextSize = 16
-titleLabel.Font = Enum.Font.GothamBold
-titleLabel.TextXAlignment = Enum.TextXAlignment.Left
-titleLabel.Parent = titleBar
-
-local minimizeBtn = Instance.new("TextButton")
-minimizeBtn.Name = "MinimizeBtn"
-minimizeBtn.Size = UDim2.fromOffset(32, 32)
-minimizeBtn.Position = UDim2.new(1, -76, 0, 6)
-minimizeBtn.BackgroundColor3 = Color3.fromRGB(45, 50, 68)
-minimizeBtn.Text = "—"
-minimizeBtn.TextColor3 = Color3.fromRGB(200, 210, 230)
-minimizeBtn.TextSize = 16
-minimizeBtn.Font = Enum.Font.GothamBold
-minimizeBtn.AutoButtonColor = false
-minimizeBtn.Parent = titleBar
-
-local minCorner = Instance.new("UICorner")
-minCorner.CornerRadius = UDim.new(0, 6)
-minCorner.Parent = minimizeBtn
-
-local closeBtn = Instance.new("TextButton")
-closeBtn.Name = "CloseBtn"
-closeBtn.Size = UDim2.fromOffset(32, 32)
-closeBtn.Position = UDim2.new(1, -40, 0, 6)
-closeBtn.BackgroundColor3 = Color3.fromRGB(180, 55, 55)
-closeBtn.Text = "×"
-closeBtn.TextColor3 = Color3.fromRGB(255, 255, 255)
-closeBtn.TextSize = 20
-closeBtn.Font = Enum.Font.GothamBold
-closeBtn.AutoButtonColor = false
-closeBtn.Parent = titleBar
-
-local closeCorner = Instance.new("UICorner")
-closeCorner.CornerRadius = UDim.new(0, 6)
-closeCorner.Parent = closeBtn
-
-local scrollFrame = Instance.new("ScrollingFrame")
-scrollFrame.Name = "Content"
-scrollFrame.Position = UDim2.fromOffset(0, 44)
-scrollFrame.Size = UDim2.new(1, 0, 1, -44)
-scrollFrame.BackgroundTransparency = 1
-scrollFrame.BorderSizePixel = 0
-scrollFrame.ScrollBarThickness = 4
-scrollFrame.ScrollBarImageColor3 = Color3.fromRGB(80, 90, 120)
-scrollFrame.CanvasSize = UDim2.new(0, 0, 0, 0)
-scrollFrame.AutomaticCanvasSize = Enum.AutomaticSize.Y
-scrollFrame.Parent = mainFrame
-
-local contentLayout = Instance.new("UIListLayout")
-contentLayout.Padding = UDim.new(0, 12)
-contentLayout.SortOrder = Enum.SortOrder.LayoutOrder
-contentLayout.Parent = scrollFrame
-
-local contentPadding = Instance.new("UIPadding")
-contentPadding.PaddingLeft = UDim.new(0, 16)
-contentPadding.PaddingRight = UDim.new(0, 16)
-contentPadding.PaddingTop = UDim.new(0, 12)
-contentPadding.PaddingBottom = UDim.new(0, 16)
-contentPadding.Parent = scrollFrame
-
-local function createSection(title: string)
-    local section = Instance.new("Frame")
-    section.Name = "Section_" .. title
-    section.Size = UDim2.new(1, 0, 0, 0)
-    section.AutomaticSize = Enum.AutomaticSize.Y
-    section.BackgroundTransparency = 1
-    section.Parent = scrollFrame
-
-    local sectionLayout = Instance.new("UIListLayout")
-    sectionLayout.Padding = UDim.new(0, 8)
-    sectionLayout.SortOrder = Enum.SortOrder.LayoutOrder
-    sectionLayout.Parent = section
-
-    local header = Instance.new("TextLabel")
-    header.Size = UDim2.new(1, 0, 0, 22)
-    header.BackgroundTransparency = 1
-    header.Text = title
-    header.TextColor3 = Color3.fromRGB(120, 160, 220)
-    header.TextSize = 12
-    header.Font = Enum.Font.GothamBold
-    header.TextXAlignment = Enum.TextXAlignment.Left
-    header.LayoutOrder = 1
-    header.Parent = section
-
-    return section
+-- ============================================================
+-- UTILITÁRIOS
+-- ============================================================
+local function log(msg)
+    print("[SpeedControl] " .. tostring(msg))
 end
 
-local function createToggleButton(parent: Instance, text: string, layoutOrder: number)
-    local btn = Instance.new("TextButton")
-    btn.Name = text
-    btn.Size = UDim2.new(1, 0, 0, 38)
-    btn.BackgroundColor3 = Color3.fromRGB(40, 44, 58)
-    btn.Text = text
-    btn.TextColor3 = Color3.fromRGB(200, 210, 230)
-    btn.TextSize = 14
-    btn.Font = Enum.Font.GothamMedium
-    btn.AutoButtonColor = false
-    btn.LayoutOrder = layoutOrder
-    btn.Parent = parent
+local function arredondar(n)
+    return math.floor(n + 0.5)
+end
 
+local function clamp(v, min, max)
+    if v < min then return min end
+    if v > max then return max end
+    return v
+end
+
+-- ============================================================
+-- IDENTIFICAÇÃO AUTOMÁTICA DO VEÍCULO
+-- ============================================================
+-- Estratégia: procura o assento (VehicleSeat / Seat) em que o
+-- personagem está sentado e sobe na hierarquia até encontrar o
+-- modelo do veículo.
+local function obterVeiculoDoJogador()
+    local personagem = LocalPlayer.Character
+    if not personagem then return nil end
+
+    local humanoide = personagem:FindFirstChildOfClass("Humanoid")
+    if not humanoide then return nil end
+
+    local assento = humanoide.SeatPart
+    if not assento then return nil end
+
+    -- Sobe na hierarquia procurando um Model que contenha o assento
+    local atual = assento
+    while atual and atual ~= workspace do
+        if atual:IsA("Model") then
+            -- Verifica se o model tem partes de veículo
+            local temMotor = atual:FindFirstChild("Engine", true)
+                or atual:FindFirstChild("Chassis", true)
+                or atual:FindFirstChild("Body", true)
+            if temMotor or atual:FindFirstChildWhichIsA("VehicleSeat", true) then
+                return atual
+            end
+        end
+        atual = atual.Parent
+    end
+
+    -- Fallback: retorna o model pai mais próximo do assento
+    local pai = assento.Parent
+    while pai and pai ~= workspace do
+        if pai:IsA("Model") then
+            return pai
+        end
+        pai = pai.Parent
+    end
+
+    return nil
+end
+
+-- ============================================================
+-- CONTROLE DE VELOCIDADE
+-- ============================================================
+local function guardarOriginal(veiculo)
+    if not veiculo then return end
+    if Estado.veiculoOriginal[veiculo] then return end
+
+    Estado.veiculoOriginal[veiculo] = {
+        -- Guarda propriedades relevantes do veículo
+        maxSpeed = veiculo:GetAttribute("MaxSpeed"),
+    }
+end
+
+local function restaurarOriginal(veiculo)
+    if not veiculo then return end
+    local dados = Estado.veiculoOriginal[veiculo]
+    if not dados then return end
+
+    -- Restaura atributos e propriedades
+    if dados.maxSpeed ~= nil then
+        pcall(function()
+            veiculo:SetAttribute("MaxSpeed", dados.maxSpeed)
+        end)
+    end
+
+    -- Restaura velocidade dos corpos físicos
+    for _, desc in ipairs(veiculo:GetDescendants()) do
+        if desc:IsA("BodyVelocity") then
+            desc.Velocity = Vector3.new(0, 0, 0)
+            desc.MaxForce = Vector3.new(0, 0, 0)
+        end
+    end
+
+    Estado.veiculoOriginal[veiculo] = nil
+end
+
+local function aplicarVelocidade(veiculo, alvo)
+    if not veiculo then return false end
+
+    local sucesso = false
+    local alvoVec = Vector3.new(0, 0, alvo)
+
+    -- 1) Tenta atributos comuns usados no Driving Empire
+    for _, attr in ipairs({
+        "MaxSpeed", "Speed", "TopSpeed", "TargetSpeed", "DriveSpeed"
+    }) do
+        if veiculo:GetAttribute(attr) ~= nil then
+            pcall(function()
+                veiculo:SetAttribute(attr, alvo)
+            end)
+            sucesso = true
+        end
+    end
+
+    -- 2) Ajusta BodyVelocity existentes
+    for _, desc in ipairs(veiculo:GetDescendants()) do
+        if desc:IsA("BodyVelocity") then
+            pcall(function()
+                desc.MaxForce = Vector3.new(math.huge, math.huge, math.huge)
+                desc.Velocity = desc.Velocity.Magnitude > 0
+                    and desc.Velocity.Unit * alvo
+                    or alvoVec
+            end)
+            sucesso = true
+        elseif desc:IsA("LinearVelocity") then
+            pcall(function()
+                desc.MaxForce = math.huge
+                desc.VectorVelocity = alvoVec
+            end)
+            sucesso = true
+        end
+    end
+
+    -- 3) Tenta aplicar na força motriz do veículo (se existir)
+    local function aplicarMotor(inst)
+        if not inst then return false end
+        local ok = false
+        for _, prop in ipairs({
+            "MaxSpeed", "Speed", "TopSpeed", "MaxTorque", "MotorSpeed"
+        }) do
+            pcall(function()
+                if inst[prop] ~= nil then
+                    inst[prop] = alvo
+                    ok = true
+                end
+            end)
+        end
+        return ok
+    end
+
+    for _, nome in ipairs({
+        "Engine", "Motor", "Chassis", "Drive", "Wheels",
+        "Body", "Vehicle", "SpeedController"
+    }) do
+        local filho = veiculo:FindFirstChild(nome, true)
+        if filho then
+            if aplicarMotor(filho) then sucesso = true end
+        end
+    end
+
+    return sucesso
+end
+
+-- ============================================================
+-- LOOP DE CONTROLE
+-- ============================================================
+local function iniciarLoop()
+    if Estado.conexaoLoop then return end
+
+    Estado.conexaoLoop = RunService.Heartbeat:Connect(function()
+        if not Estado.ativo then return end
+
+        local veiculo = Estado.veiculoAtual or obterVeiculoDoJogador()
+        if not veiculo then return end
+
+        if Estado.veiculoAtual ~= veiculo then
+            Estado.veiculoAtual = veiculo
+            guardarOriginal(veiculo)
+        end
+
+        aplicarVelocidade(veiculo, Estado.velocidadeAlvo)
+    end)
+end
+
+local function pararLoop()
+    if Estado.conexaoLoop then
+        Estado.conexaoLoop:Disconnect()
+        Estado.conexaoLoop = nil
+    end
+end
+
+-- ============================================================
+-- INTERFACE GRÁFICA
+-- ============================================================
+local function criarUI()
+    -- Remove UI anterior
+    local nomeUI = CONFIG.NOME_UI
+    local existente = CoreGui:FindFirstChild(nomeUI)
+    if existente then existente:Destroy() end
+
+    -- ScreenGui
+    local screenGui = Instance.new("ScreenGui")
+    screenGui.Name = nomeUI
+    screenGui.ResetOnSpawn = false
+    screenGui.ZIndexBehavior = Enum.ZIndexBehavior.Sibling
+    screenGui.Parent = CoreGui
+
+    -- Frame principal
+    local frame = Instance.new("Frame")
+    frame.Name = "PainelPrincipal"
+    frame.Size = UDim2.new(0, 340, 0, 440)
+    frame.Position = UDim2.new(0.5, -170, 0.5, -220)
+    frame.BackgroundColor3 = CONFIG.COR_FUNDO
+    frame.BorderSizePixel = 0
+    frame.Active = true
+    frame.Draggable = true
+    frame.Parent = screenGui
+
+    -- Cantos arredondados
     local corner = Instance.new("UICorner")
-    corner.CornerRadius = UDim.new(0, 8)
-    corner.Parent = btn
+    corner.CornerRadius = UDim.new(0, 12)
+    corner.Parent = frame
 
+    -- Borda
     local stroke = Instance.new("UIStroke")
-    stroke.Color = Color3.fromRGB(60, 68, 90)
-    stroke.Thickness = 1
+    stroke.Color = CONFIG.COR_ACCENT
+    stroke.Thickness = 1.5
     stroke.Transparency = 0.4
-    stroke.Parent = btn
+    stroke.Parent = frame
 
-    return btn
-end
+    -- ===== CABEÇALHO =====
+    local header = Instance.new("Frame")
+    header.Name = "Cabecalho"
+    header.Size = UDim2.new(1, 0, 0, 48)
+    header.BackgroundColor3 = CONFIG.COR_PAINEL
+    header.BorderSizePixel = 0
+    header.Parent = frame
 
-local function createInputRow(parent: Instance, label: string, defaultText: string, layoutOrder: number)
-    local row = Instance.new("Frame")
-    row.Size = UDim2.new(1, 0, 0, 36)
-    row.BackgroundTransparency = 1
-    row.LayoutOrder = layoutOrder
-    row.Parent = parent
+    local cornerHeader = Instance.new("UICorner")
+    cornerHeader.CornerRadius = UDim.new(0, 12)
+    cornerHeader.Parent = header
 
-    local labelEl = Instance.new("TextLabel")
-    labelEl.Size = UDim2.new(0.55, 0, 1, 0)
-    labelEl.BackgroundTransparency = 1
-    labelEl.Text = label
-    labelEl.TextColor3 = Color3.fromRGB(180, 190, 210)
-    labelEl.TextSize = 13
-    labelEl.Font = Enum.Font.Gotham
-    labelEl.TextXAlignment = Enum.TextXAlignment.Left
-    labelEl.Parent = row
+    -- Título
+    local titulo = Instance.new("TextLabel")
+    titulo.Name = "Titulo"
+    titulo.Size = UDim2.new(1, -70, 1, 0)
+    titulo.Position = UDim2.new(0, 16, 0, 0)
+    titulo.BackgroundTransparency = 1
+    titulo.Text = "🚗 SPEED CONTROL"
+    titulo.TextColor3 = CONFIG.COR_TEXTO
+    titulo.TextSize = 18
+    titulo.Font = Enum.Font.GothamBold
+    titulo.TextXAlignment = Enum.TextXAlignment.Left
+    titulo.Parent = header
 
-    local box = Instance.new("TextBox")
-    box.Size = UDim2.new(0.4, 0, 0, 28)
-    box.Position = UDim2.new(0.6, 0, 0.5, 0)
-    box.AnchorPoint = Vector2.new(0, 0.5)
-    box.BackgroundColor3 = Color3.fromRGB(32, 36, 48)
-    box.Text = defaultText
-    box.TextColor3 = Color3.fromRGB(220, 230, 245)
-    box.TextSize = 13
-    box.Font = Enum.Font.GothamMedium
-    box.ClearTextOnFocus = false
-    box.Parent = row
+    -- Subtítulo
+    local subtitulo = Instance.new("TextLabel")
+    subtitulo.Name = "Subtitulo"
+    subtitulo.Size = UDim2.new(1, -70, 0, 16)
+    subtitulo.Position = UDim2.new(0, 16, 0, 28)
+    subtitulo.BackgroundTransparency = 1
+    subtitulo.Text = CONFIG.NOME_UI .. " v" .. CONFIG.VERSAO
+    subtitulo.TextColor3 = CONFIG.COR_SUBTEXTO
+    subtitulo.TextSize = 10
+    subtitulo.Font = Enum.Font.Gotham
+    subtitulo.TextXAlignment = Enum.TextXAlignment.Left
+    subtitulo.Parent = header
 
-    local boxCorner = Instance.new("UICorner")
-    boxCorner.CornerRadius = UDim.new(0, 6)
-    boxCorner.Parent = box
+    -- Botão fechar
+    local btnFechar = Instance.new("TextButton")
+    btnFechar.Name = "BtnFechar"
+    btnFechar.Size = UDim2.new(0, 30, 0, 30)
+    btnFechar.Position = UDim2.new(1, -40, 0, 9)
+    btnFechar.BackgroundColor3 = Color3.fromRGB(60, 60, 75)
+    btnFechar.Text = "✕"
+    btnFechar.TextColor3 = CONFIG.COR_TEXTO
+    btnFechar.TextSize = 14
+    btnFechar.Font = Enum.Font.GothamBold
+    btnFechar.Parent = header
 
-    local boxStroke = Instance.new("UIStroke")
-    boxStroke.Color = Color3.fromRGB(60, 68, 90)
-    boxStroke.Thickness = 1
-    boxStroke.Transparency = 0.5
-    boxStroke.Parent = box
+    local cornerFechar = Instance.new("UICorner")
+    cornerFechar.CornerRadius = UDim.new(0, 6)
+    cornerFechar.Parent = btnFechar
 
-    return box
-end
+    btnFechar.MouseButton1Click:Connect(function()
+        screenGui:Destroy()
+    end)
 
-local aimSection = createSection("AIMBOT / CAMERA")
+    -- ===== INDICADOR DE VELOCIDADE ATUAL =====
+    local indicadorBox = Instance.new("Frame")
+    indicadorBox.Name = "IndicadorBox"
+    indicadorBox.Size = UDim2.new(1, -32, 0, 70)
+    indicadorBox.Position = UDim2.new(0, 16, 0, 64)
+    indicadorBox.BackgroundColor3 = CONFIG.COR_PAINEL
+    indicadorBox.BorderSizePixel = 0
+    indicadorBox.Parent = frame
 
-local fovToggle = createToggleButton(aimSection, "FOV Circle: OFF", 1)
-local cameraToggle = createToggleButton(aimSection, "Camera Assist: OFF", 2)
+    local cornerInd = Instance.new("UICorner")
+    cornerInd.CornerRadius = UDim.new(0, 8)
+    cornerInd.Parent = indicadorBox
 
-local fovSizeBox = createInputRow(aimSection, "FOV Radius (px)", tostring(Config.FOVRadius), 3)
-local smoothBox = createInputRow(aimSection, "Smoothness (0.02-1)", tostring(Config.Smoothness), 4)
+    local labelInd = Instance.new("TextLabel")
+    labelInd.Name = "Label"
+    labelInd.Size = UDim2.new(1, 0, 0, 20)
+    labelInd.Position = UDim2.new(0, 0, 0, 8)
+    labelInd.BackgroundTransparency = 1
+    labelInd.Text = "VELOCIDADE ATUAL"
+    labelInd.TextColor3 = CONFIG.COR_SUBTEXTO
+    labelInd.TextSize = 10
+    labelInd.Font = Enum.Font.GothamBold
+    labelInd.Parent = indicadorBox
 
-local function updateFOVVisual()
-    fovFrame.Visible = State.FOVEnabled
-    crossH.Visible = State.FOVEnabled
-    crossV.Visible = State.FOVEnabled
-    fovFrame.Size = UDim2.fromOffset(Config.FOVRadius * 2, Config.FOVRadius * 2)
-end
+    local valorInd = Instance.new("TextLabel")
+    valorInd.Name = "Valor"
+    valorInd.Size = UDim2.new(1, 0, 0, 32)
+    valorInd.Position = UDim2.new(0, 0, 0, 26)
+    valorInd.BackgroundTransparency = 1
+    valorInd.Text = "0"
+    valorInd.TextColor3 = CONFIG.COR_ACCENT
+    valorInd.TextSize = 28
+    valorInd.Font = Enum.Font.GothamBold
+    valorInd.Parent = indicadorBox
 
-local function setFOVEnabled(enabled: boolean)
-    State.FOVEnabled = enabled
-    fovToggle.Text = "FOV Circle: " .. (enabled and "ON" or "OFF")
-    fovToggle.BackgroundColor3 = enabled and Color3.fromRGB(50, 110, 170) or Color3.fromRGB(40, 44, 58)
-    updateFOVVisual()
-end
+    -- ===== TOGGLE ON/OFF =====
+    local toggleBox = Instance.new("Frame")
+    toggleBox.Name = "ToggleBox"
+    toggleBox.Size = UDim2.new(1, -32, 0, 40)
+    toggleBox.Position = UDim2.new(0, 16, 0, 144)
+    toggleBox.BackgroundColor3 = CONFIG.COR_PAINEL
+    toggleBox.BorderSizePixel = 0
+    toggleBox.Parent = frame
 
-local function setCameraActive(active: boolean)
-    State.CameraActive = active
-    cameraToggle.Text = "Camera Assist: " .. (active and "ON" or "OFF")
-    cameraToggle.BackgroundColor3 = active and Color3.fromRGB(50, 110, 170) or Color3.fromRGB(40, 44, 58)
-end
+    local cornerTog = Instance.new("UICorner")
+    cornerTog.CornerRadius = UDim.new(0, 8)
+    cornerTog.Parent = toggleBox
 
-fovToggle.MouseButton1Click:Connect(function()
-    setFOVEnabled(not State.FOVEnabled)
-end)
+    local labelTog = Instance.new("TextLabel")
+    labelTog.Name = "Label"
+    labelTog.Size = UDim2.new(1, -70, 1, 0)
+    labelTog.Position = UDim2.new(0, 12, 0, 0)
+    labelTog.BackgroundTransparency = 1
+    labelTog.Text = "Controle Ativo"
+    labelTog.TextColor3 = CONFIG.COR_TEXTO
+    labelTog.TextSize = 14
+    labelTog.Font = Enum.Font.Gotham
+    labelTog.TextXAlignment = Enum.TextXAlignment.Left
+    labelTog.Parent = toggleBox
 
-cameraToggle.MouseButton1Click:Connect(function()
-    setCameraActive(not State.CameraActive)
-end)
+    -- Switch (fundo)
+    local switchBg = Instance.new("Frame")
+    switchBg.Name = "SwitchBg"
+    switchBg.Size = UDim2.new(0, 46, 0, 24)
+    switchBg.Position = UDim2.new(1, -58, 0.5, -12)
+    switchBg.BackgroundColor3 = Color3.fromRGB(70, 70, 85)
+    switchBg.BorderSizePixel = 0
+    switchBg.Parent = toggleBox
 
-fovSizeBox.FocusLost:Connect(function(enterPressed: boolean)
-    local num = tonumber(fovSizeBox.Text)
-    if num then
-        Config.FOVRadius = math.clamp(num, Config.MinFOV, Config.MaxFOV)
-        fovSizeBox.Text = tostring(Config.FOVRadius)
-        updateFOVVisual()
-    else
-        fovSizeBox.Text = tostring(Config.FOVRadius)
+    local cornerSw = Instance.new("UICorner")
+    cornerSw.CornerRadius = UDim.new(1, 0)
+    cornerSw.Parent = switchBg
+
+    -- Switch (bolinha)
+    local switchKnob = Instance.new("Frame")
+    switchKnob.Name = "Knob"
+    switchKnob.Size = UDim2.new(0, 18, 0, 18)
+    switchKnob.Position = UDim2.new(0, 3, 0.5, -9)
+    switchKnob.BackgroundColor3 = CONFIG.COR_TEXTO
+    switchKnob.BorderSizePixel = 0
+    switchKnob.Parent = switchBg
+
+    local cornerKnob = Instance.new("UICorner")
+    cornerKnob.CornerRadius = UDim.new(1, 0)
+    cornerKnob.Parent = switchKnob
+
+    local switchBtn = Instance.new("TextButton")
+    switchBtn.Name = "SwitchBtn"
+    switchBtn.Size = UDim2.new(1, 0, 1, 0)
+    switchBtn.BackgroundTransparency = 1
+    switchBtn.Text = ""
+    switchBtn.Parent = switchBg
+
+    -- ===== CAMPO NUMÉRICO =====
+    local inputBox = Instance.new("Frame")
+    inputBox.Name = "InputBox"
+    inputBox.Size = UDim2.new(1, -32, 0, 44)
+    inputBox.Position = UDim2.new(0, 16, 0, 196)
+    inputBox.BackgroundColor3 = CONFIG.COR_PAINEL
+    inputBox.BorderSizePixel = 0
+    inputBox.Parent = frame
+
+    local cornerInp = Instance.new("UICorner")
+    cornerInp.CornerRadius = UDim.new(0, 8)
+    cornerInp.Parent = inputBox
+
+    local labelInp = Instance.new("TextLabel")
+    labelInp.Name = "Label"
+    labelInp.Size = UDim2.new(0, 90, 1, 0)
+    labelInp.Position = UDim2.new(0, 12, 0, 0)
+    labelInp.BackgroundTransparency = 1
+    labelInp.Text = "Velocidade:"
+    labelInp.TextColor3 = CONFIG.COR_SUBTEXTO
+    labelInp.TextSize = 12
+    labelInp.Font = Enum.Font.Gotham
+    labelInp.TextXAlignment = Enum.TextXAlignment.Left
+    labelInp.Parent = inputBox
+
+    local textBox = Instance.new("TextBox")
+    textBox.Name = "TextBox"
+    textBox.Size = UDim2.new(1, -130, 0, 30)
+    textBox.Position = UDim2.new(0, 100, 0.5, -15)
+    textBox.BackgroundColor3 = Color3.fromRGB(45, 45, 58)
+    textBox.Text = tostring(CONFIG.VELOCIDADE_PADRAO)
+    textBox.TextColor3 = CONFIG.COR_TEXTO
+    textBox.TextSize = 16
+    textBox.Font = Enum.Font.GothamBold
+    textBox.PlaceholderText = "Ex: 150"
+    textBox.ClearTextOnFocus = false
+    textBox.Parent = inputBox
+
+    local cornerTxt = Instance.new("UICorner")
+    cornerTxt.CornerRadius = UDim.new(0, 6)
+    cornerTxt.Parent = textBox
+
+    -- ===== SLIDER =====
+    local sliderBox = Instance.new("Frame")
+    sliderBox.Name = "SliderBox"
+    sliderBox.Size = UDim2.new(1, -32, 0, 60)
+    sliderBox.Position = UDim2.new(0, 16, 0, 252)
+    sliderBox.BackgroundColor3 = CONFIG.COR_PAINEL
+    sliderBox.BorderSizePixel = 0
+    sliderBox.Parent = frame
+
+    local cornerSld = Instance.new("UICorner")
+    cornerSld.CornerRadius = UDim.new(0, 8)
+    cornerSld.Parent = sliderBox
+
+    local labelSld = Instance.new("TextLabel")
+    labelSld.Name = "Label"
+    labelSld.Size = UDim2.new(1, -24, 0, 18)
+    labelSld.Position = UDim2.new(0, 12, 0, 4)
+    labelSld.BackgroundTransparency = 1
+    labelSld.Text = "Ajuste Rápido"
+    labelSld.TextColor3 = CONFIG.COR_SUBTEXTO
+    labelSld.TextSize = 11
+    labelSld.Font = Enum.Font.GothamBold
+    labelSld.TextXAlignment = Enum.TextXAlignment.Left
+    labelSld.Parent = sliderBox
+
+    local valorSld = Instance.new("TextLabel")
+    valorSld.Name = "ValorSld"
+    valorSld.Size = UDim2.new(0, 60, 0, 18)
+    valorSld.Position = UDim2.new(1, -72, 0, 4)
+    valorSld.BackgroundTransparency = 1
+    valorSld.Text = tostring(CONFIG.VELOCIDADE_PADRAO)
+    valorSld.TextColor3 = CONFIG.COR_ACCENT
+    valorSld.TextSize = 12
+    valorSld.Font = Enum.Font.GothamBold
+    valorSld.TextXAlignment = Enum.TextXAlignment.Right
+    valorSld.Parent = sliderBox
+
+    local track = Instance.new("Frame")
+    track.Name = "Track"
+    track.Size = UDim2.new(1, -24, 0, 6)
+    track.Position = UDim2.new(0, 12, 0, 34)
+    track.BackgroundColor3 = Color3.fromRGB(55, 55, 70)
+    track.BorderSizePixel = 0
+    track.Parent = sliderBox
+
+    local cornerTrack = Instance.new("UICorner")
+    cornerTrack.CornerRadius = UDim.new(1, 0)
+    cornerTrack.Parent = track
+
+    local fill = Instance.new("Frame")
+    fill.Name = "Fill"
+    fill.Size = UDim2.new(0.2, 0, 1, 0)
+    fill.BackgroundColor3 = CONFIG.COR_ACCENT
+    fill.BorderSizePixel = 0
+    fill.Parent = track
+
+    local cornerFill = Instance.new("UICorner")
+    cornerFill.CornerRadius = UDim.new(1, 0)
+    cornerFill.Parent = fill
+
+    local knob = Instance.new("Frame")
+    knob.Name = "Knob"
+    knob.Size = UDim2.new(0, 16, 0, 16)
+    knob.Position = UDim2.new(0.2, -8, 0.5, -8)
+    knob.BackgroundColor3 = CONFIG.COR_TEXTO
+    knob.BorderSizePixel = 0
+    knob.Parent = track
+
+    local cornerKnobSld = Instance.new("UICorner")
+    cornerKnobSld.CornerRadius = UDim.new(1, 0)
+    cornerKnobSld.Parent = knob
+
+    -- ===== BOTÕES =====
+    local botoesBox = Instance.new("Frame")
+    botoesBox.Name = "BotoesBox"
+    botoesBox.Size = UDim2.new(1, -32, 0, 44)
+    botoesBox.Position = UDim2.new(0, 16, 0, 324)
+    botoesBox.BackgroundTransparency = 1
+    botoesBox.Parent = frame
+
+    local layout = Instance.new("UIListLayout")
+    layout.FillDirection = Enum.FillDirection.Horizontal
+    layout.HorizontalAlignment = Enum.HorizontalAlignment.Center
+    layout.VerticalAlignment = Enum.VerticalAlignment.Center
+    layout.Padding = UDim.new(0, 12)
+    layout.Parent = botoesBox
+
+    -- Botão APPLY
+    local btnApply = Instance.new("TextButton")
+    btnApply.Name = "BtnApply"
+    btnApply.Size = UDim2.new(0.5, -6, 1, 0)
+    btnApply.BackgroundColor3 = CONFIG.COR_ACCENT
+    btnApply.Text = "APPLY"
+    btnApply.TextColor3 = Color3.fromRGB(255, 255, 255)
+    btnApply.TextSize = 14
+    btnApply.Font = Enum.Font.GothamBold
+    btnApply.Parent = botoesBox
+
+    local cornerApply = Instance.new("UICorner")
+    cornerApply.CornerRadius = UDim.new(0, 8)
+    cornerApply.Parent = btnApply
+
+    -- Botão RESET
+    local btnReset = Instance.new("TextButton")
+    btnReset.Name = "BtnReset"
+    btnReset.Size = UDim2.new(0.5, -6, 1, 0)
+    btnReset.BackgroundColor3 = Color3.fromRGB(70, 70, 85)
+    btnReset.Text = "RESET"
+    btnReset.TextColor3 = CONFIG.COR_TEXTO
+    btnReset.TextSize = 14
+    btnReset.Font = Enum.Font.GothamBold
+    btnReset.Parent = botoesBox
+
+    local cornerReset = Instance.new("UICorner")
+    cornerReset.CornerRadius = UDim.new(0, 8)
+    cornerReset.Parent = btnReset
+
+    -- ===== STATUS =====
+    local status = Instance.new("TextLabel")
+    status.Name = "Status"
+    status.Size = UDim2.new(1, -32, 0, 20)
+    status.Position = UDim2.new(0, 16, 1, -34)
+    status.BackgroundTransparency = 1
+    status.Text = "Desativado"
+    status.TextColor3 = CONFIG.COR_SUBTEXTO
+    status.TextSize = 11
+    status.Font = Enum.Font.Gotham
+    status.TextXAlignment = Enum.TextXAlignment.Left
+    status.Parent = frame
+
+    -- ============================================================
+    -- LÓGICA DE UI
+    -- ============================================================
+    local function atualizarStatus(msg, cor)
+        status.Text = msg
+        status.TextColor3 = cor or CONFIG.COR_SUBTEXTO
     end
-end)
 
-smoothBox.FocusLost:Connect(function(enterPressed: boolean)
-    local num = tonumber(smoothBox.Text)
-    if num then
-        Config.Smoothness = math.clamp(num, Config.MinSmooth, Config.MaxSmooth)
-        smoothBox.Text = tostring(Config.Smoothness)
-    else
-        smoothBox.Text = tostring(Config.Smoothness)
+    local function atualizarIndicadorVelocidade()
+        local personagem = LocalPlayer.Character
+        if not personagem then return end
+        local humanoide = personagem:FindFirstChildOfClass("Humanoid")
+        if not humanoide then return end
+        local vel = humanoide.RootPart and humanoide.RootPart.Velocity.Magnitude or 0
+        valorInd.Text = tostring(arredondar(vel))
     end
-end)
 
-local originalSize = mainFrame.Size
-local minimizedSize = UDim2.fromOffset(340, 44)
+    -- Atualiza indicador de velocidade periodicamente
+    RunService.Heartbeat:Connect(function()
+        if not screenGui.Parent then return end
+        atualizarIndicadorVelocidade()
+    end)
 
-minimizeBtn.MouseButton1Click:Connect(function()
-    State.Minimized = not State.Minimized
-    local targetSize = State.Minimized and minimizedSize or originalSize
-    local tween = TweenService:Create(
-        mainFrame,
-        TweenInfo.new(0.2, Enum.EasingStyle.Quad, Enum.EasingDirection.Out),
-        { Size = targetSize }
-    )
-    tween:Play()
-    scrollFrame.Visible = not State.Minimized
-    minimizeBtn.Text = State.Minimized and "+" or "—"
-end)
-
-closeBtn.MouseButton1Click:Connect(function()
-    State.MenuVisible = false
-    mainFrame.Visible = false
-    setFOVEnabled(false)
-    setCameraActive(false)
-end)
-
-UserInputService.InputBegan:Connect(function(input: InputObject, gameProcessed: boolean)
-    if gameProcessed then return end
-    if input.KeyCode == Enum.KeyCode.H then
-        State.MenuVisible = not State.MenuVisible
-        mainFrame.Visible = State.MenuVisible
+    -- Toggle ON/OFF
+    local function setToggle(ativo)
+        Estado.ativo = ativo
+        if ativo then
+            switchBg.BackgroundColor3 = CONFIG.COR_SUCESSO
+            switchKnob.Position = UDim2.new(1, -21, 0.5, -9)
+            atualizarStatus("Controle ATIVO", CONFIG.COR_SUCESSO)
+            iniciarLoop()
+        else
+            switchBg.BackgroundColor3 = Color3.fromRGB(70, 70, 85)
+            switchKnob.Position = UDim2.new(0, 3, 0.5, -9)
+            atualizarStatus("Controle DESATIVADO", CONFIG.COR_SUBTEXTO)
+            pararLoop()
+            if Estado.veiculoAtual then
+                restaurarOriginal(Estado.veiculoAtual)
+            end
+        end
     end
-end)
 
-local dragging = false
-local dragStart: Vector2? = nil
-local startPos: UDim2? = nil
+    switchBtn.MouseButton1Click:Connect(function()
+        setToggle(not Estado.ativo)
+    end)
 
-titleBar.InputBegan:Connect(function(input: InputObject)
-    if input.UserInputType == Enum.UserInputType.MouseButton1
+    -- Slider interativo
+    local function atualizarSlider(percentual)
+        percentual = clamp(percentual, 0, 1)
+        local valor = arredondar(
+            CONFIG.VELOCIDADE_MIN
+            + (CONFIG.VELOCIDADE_MAX - CONFIG.VELOCIDADE_MIN) * percentual
+        )
+        Estado.velocidadeAlvo = valor
+        textBox.Text = tostring(valor)
+        valorSld.Text = tostring(valor)
+        fill.Size = UDim2.new(percentual, 0, 1, 0)
+        knob.Position = UDim2.new(percentual, -8, 0.5, -8)
+    end
+
+    local arrastando = false
+
+    local function posicaoParaPercentual(posX)
+        local trackPos = track.AbsolutePosition.X
+        local trackSize = track.AbsoluteSize.X
+        if trackSize <= 0 then return 0 end
+        return clamp((posX - trackPos) / trackSize, 0, 1)
+    end
+
+    track.InputBegan:Connect(function(input)
+        if input.UserInputType == Enum.UserInputType.MouseButton1
         or input.UserInputType == Enum.UserInputType.Touch then
-        dragging = true
-        dragStart = Vector2.new(input.Position.X, input.Position.Y)
-        startPos = mainFrame.Position
-    end
-end)
+            arrastando = true
+            atualizarSlider(posicaoParaPercentual(input.Position.X))
+        end
+    end)
 
-UserInputService.InputChanged:Connect(function(input: InputObject)
-    if dragging and dragStart and startPos then
-        if input.UserInputType == Enum.UserInputType.MouseMovement
-            or input.UserInputType == Enum.UserInputType.Touch then
-            local delta = Vector2.new(input.Position.X, input.Position.Y) - dragStart
-            mainFrame.Position = UDim2.new(
-                startPos.X.Scale, startPos.X.Offset + delta.X,
-                startPos.Y.Scale, startPos.Y.Offset + delta.Y
+    UserInputService.InputChanged:Connect(function(input)
+        if arrastando and (
+            input.UserInputType == Enum.UserInputType.MouseMovement
+            or input.UserInputType == Enum.UserInputType.Touch
+        ) then
+            atualizarSlider(posicaoParaPercentual(input.Position.X))
+        end
+    end)
+
+    UserInputService.InputEnded:Connect(function(input)
+        if input.UserInputType == Enum.UserInputType.MouseButton1
+        or input.UserInputType == Enum.UserInputType.Touch then
+            arrastando = false
+        end
+    end)
+
+    -- Campo numérico
+    textBox.FocusLost:Connect(function()
+        local n = tonumber(textBox.Text)
+        if n then
+            n = clamp(arredondar(n), CONFIG.VELOCIDADE_MIN, CONFIG.VELOCIDADE_MAX)
+            Estado.velocidadeAlvo = n
+            textBox.Text = tostring(n)
+            valorSld.Text = tostring(n)
+            local pct = (n - CONFIG.VELOCIDADE_MIN)
+                / (CONFIG.VELOCIDADE_MAX - CONFIG.VELOCIDADE_MIN)
+            fill.Size = UDim2.new(pct, 0, 1, 0)
+            knob.Position = UDim2.new(pct, -8, 0.5, -8)
+        else
+            textBox.Text = tostring(Estado.velocidadeAlvo)
+        end
+    end)
+
+    -- Botão APPLY
+    btnApply.MouseButton1Click:Connect(function()
+        local n = tonumber(textBox.Text)
+        if not n then
+            atualizarStatus("⚠ Valor inválido", CONFIG.COR_ERRO)
+            return
+        end
+        n = clamp(arredondar(n), CONFIG.VELOCIDADE_MIN, CONFIG.VELOCIDADE_MAX)
+        Estado.velocidadeAlvo = n
+        textBox.Text = tostring(n)
+
+        local veiculo = obterVeiculoDoJogador()
+        if not veiculo then
+            atualizarStatus("⚠ Nenhum veículo detectado", CONFIG.COR_ERRO)
+            return
+        end
+
+        Estado.veiculoAtual = veiculo
+        guardarOriginal(veiculo)
+
+        local ok = aplicarVelocidade(veiculo, n)
+        if ok then
+            atualizarStatus(
+                "✓ Aplicado: " .. n .. " (" .. veiculo.Name .. ")",
+                CONFIG.COR_SUCESSO
+            )
+        else
+            atualizarStatus(
+                "⚠ Veículo não suporta ajuste direto",
+                CONFIG.COR_ERRO
             )
         end
-    end
-end)
 
-UserInputService.InputEnded:Connect(function(input: InputObject)
-    if input.UserInputType == Enum.UserInputType.MouseButton1
-        or input.UserInputType == Enum.UserInputType.Touch then
-        dragging = false
-        dragStart = nil
-        startPos = nil
-    end
-end)
+        -- Se o controle estiver ativo, garante que o loop está rodando
+        if Estado.ativo then
+            iniciarLoop()
+        end
+    end)
 
-local function getLocalHead(): BasePart?
-    local char = LocalPlayer.Character
-    if not char then return nil end
-    return char:FindFirstChild("Head") :: BasePart?
+    -- Botão RESET
+    btnReset.MouseButton1Click:Connect(function()
+        local veiculo = Estado.veiculoAtual or obterVeiculoDoJogador()
+        if veiculo then
+            restaurarOriginal(veiculo)
+        end
+
+        Estado.velocidadeAlvo = CONFIG.VELOCIDADE_PADRAO
+        textBox.Text = tostring(CONFIG.VELOCIDADE_PADRAO)
+        valorSld.Text = tostring(CONFIG.VELOCIDADE_PADRAO)
+
+        local pct = (CONFIG.VELOCIDADE_PADRAO - CONFIG.VELOCIDADE_MIN)
+            / (CONFIG.VELOCIDADE_MAX - CONFIG.VELOCIDADE_MIN)
+        fill.Size = UDim2.new(pct, 0, 1, 0)
+        knob.Position = UDim2.new(pct, -8, 0.5, -8)
+
+        atualizarStatus("↺ Velocidade restaurada", CONFIG.COR_TEXTO)
+    end)
+
+    -- Inicializa valores
+    atualizarSlider(
+        (CONFIG.VELOCIDADE_PADRAO - CONFIG.VELOCIDADE_MIN)
+        / (CONFIG.VELOCIDADE_MAX - CONFIG.VELOCIDADE_MIN)
+    )
+
+    log("Interface criada com sucesso.")
+    return screenGui
 end
 
-RunService.RenderStepped:Connect(function(dt: number)
-    if State.FOVEnabled then
-        local vp = Camera.ViewportSize
-        fovFrame.Position = UDim2.fromOffset(vp.X / 2, vp.Y / 2)
-        crossH.Position = UDim2.fromOffset(vp.X / 2, vp.Y / 2)
-        crossV.Position = UDim2.fromOffset(vp.X / 2, vp.Y / 2)
+-- ============================================================
+-- INICIALIZAÇÃO
+-- ============================================================
+local function main()
+    log("Iniciando " .. CONFIG.NOME_UI .. " v" .. CONFIG.VERSAO)
+    local ok, err = pcall(criarUI)
+    if not ok then
+        warn("[SpeedControl] Erro ao criar UI: " .. tostring(err))
     end
+end
 
-    if State.CameraActive then
-        local head = getLocalHead()
-        if head then
-            local camPos = Camera.CFrame.Position
-            local lookTarget = head.Position + head.CFrame.LookVector * 10
-            local desiredCFrame = CFrame.lookAt(camPos, lookTarget)
-            local alpha = math.clamp(Config.Smoothness, 0.02, 1)
-            Camera.CFrame = Camera.CFrame:Lerp(desiredCFrame, alpha)
-        end
+main()
+
+-- ============================================================
+-- LIMPEZA AO SAIR
+-- ============================================================
+Players.LocalPlayer.AncestryChanged:Connect(function(_, parent)
+    if not parent then
+        pararLoop()
+        local ui = CoreGui:FindFirstChild(CONFIG.NOME_UI)
+        if ui then ui:Destroy() end
     end
 end)
-
-setFOVEnabled(false)
-setCameraActive(false)
-updateFOVVisual()
-
-print("[Control Panel] 已加载。按 H 键显示/隐藏菜单。")
